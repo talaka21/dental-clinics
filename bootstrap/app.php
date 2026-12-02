@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'platform.session' => \App\Http\Middleware\EnsurePlatformSession::class,
             'resolve.tenant' => \App\Http\Middleware\ResolveTenant::class,
+            'tenant.session' => \App\Http\Middleware\EnsureTenantSession::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

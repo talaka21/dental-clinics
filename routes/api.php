@@ -2,6 +2,8 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Tenant\AuthController as TenantAuthController;
+
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -17,3 +19,10 @@ Route::prefix('platform')->group(function () {
     });
 });
 
+Route::prefix('tenant')->middleware('resolve.tenant')->group(function () {
+    Route::post('login', [TenantAuthController::class, 'login']);
+
+    Route::middleware(['auth:sanctum', 'tenant.session'])->group(function () {
+        Route::post('logout', [TenantAuthController::class, 'logout']);
+    });
+});
