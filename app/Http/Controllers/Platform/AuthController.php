@@ -64,15 +64,16 @@ class AuthController extends Controller
             'scope' => 'platform',
         ]);
     }
+public function logout(Request $request): JsonResponse
+{
+    DB::table('user_session')
+        ->where('user_id', $request->user()->id)
+        ->where('session_scope', 'platform')
+        ->whereNull('revoked_at')
+        ->update(['revoked_at' => now()]);
 
-    public function logout(Request $request): JsonResponse
-    {
-        DB::table('user_session')
-            ->where('id', $request->attributes->get('platform_session_id'))
-            ->update(['revoked_at' => now()]);
+    $request->user()->currentAccessToken()->delete();
 
-        $request->user()->currentAccessToken()->delete();
-
-        return response()->json(['message' => 'Logged out.']);
-    }
+    return response()->json(['message' => 'Logged out.']);
+}
 }
