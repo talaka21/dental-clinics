@@ -7,3 +7,4 @@ Route::get('/', function () {
 });
 Route::get('/tenant-check', fn (\Illuminate\Http\Request $r) => ['tenant_id' => $r->attributes->get('tenant_id')])
     ->middleware('resolve.tenant');
+
