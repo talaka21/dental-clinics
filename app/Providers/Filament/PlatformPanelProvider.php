@@ -19,10 +19,12 @@ class PlatformPanelProvider extends PanelProvider
     public function panel(Panel $panel): Panel
     {
         return $panel
+            ->brandName('Dental Clinics - Platform')
             ->id('platform')
             ->path('platform')
             ->login()
             ->colors(['primary' => '#0f766e'])
+            ->darkMode(true)
             ->discoverResources(in: app_path('Filament/Platform/Resources'), for: 'App\\Filament\\Platform\\Resources')
             ->discoverPages(in: app_path('Filament/Platform/Pages'), for: 'App\\Filament\\Platform\\Pages')
             ->middleware([

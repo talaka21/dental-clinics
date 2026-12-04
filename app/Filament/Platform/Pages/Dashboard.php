@@ -8,5 +8,6 @@ class Dashboard extends BaseDashboard
 {
     protected static ?string $navigationIcon = 'heroicon-o-home';
 
-    protected static ?string $title = 'لوحة المنصة';
+    protected static ?string $title = 'Platform Dashboard';
+    protected static ?string $navigationLabel = 'Dashboard';
 }
