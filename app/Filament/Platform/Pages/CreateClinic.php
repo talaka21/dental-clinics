@@ -9,8 +9,9 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class CreateClinic extends Page
 {
@@ -26,7 +27,9 @@ class CreateClinic extends Page
 
     public function mount(): void
     {
-        $this->form->fill();
+        $this->form->fill([
+            'timezone' => 'UTC',
+        ]);
     }
 
     public function form(Form $form): Form
@@ -39,10 +42,41 @@ class CreateClinic extends Page
                     TextInput::make('legal_name')->required()->maxLength(255),
                     TextInput::make('email')->required()->email()->maxLength(255),
                     TextInput::make('phone')->required()->maxLength(30),
-                    TextInput::make('country_code')->required()->length(2)->alpha(),
-                    TextInput::make('timezone')->required()->default('UTC')->maxLength(64),
+
+                    Select::make('country_code')
+                        ->label('Country')
+                        ->required()
+                        ->options(fn () => DB::table('country')
+                            ->where('is_active', true)
+                            ->pluck('name', 'code'))
+                        ->live()
+                        ->afterStateUpdated(function ($state, callable $set) {
+                            $country = DB::table('country')->where('code', $state)->first();
+
+                            if ($country) {
+                                $set('timezone', $country->default_timezone ?? 'UTC');
+                                $set('currency_code', $country->currency_code ?? '');
+                            }
+
+                            $set('governorate_id', null);
+                        }),
+
+                    Select::make('governorate_id')
+                        ->label('Governorate')
+                        ->required()
+                        ->options(fn (callable $get) => $get('country_code')
+                            ? DB::table('governorate')
+                                ->where('country_code', $get('country_code'))
+                                ->where('is_active', true)
+                                ->pluck('name', 'id')
+                            : [])
+                        ->disabled(fn (callable $get) => blank($get('country_code')))
+                        ->dehydrated(false),
+
+                    TextInput::make('timezone')->required()->maxLength(64),
                     TextInput::make('currency_code')->required()->length(3)->alpha(),
                     TextInput::make('stripe_customer_id')->maxLength(255),
+
                     Select::make('plan_id')
                         ->label('Plan')
                         ->required()
@@ -63,6 +97,9 @@ class CreateClinic extends Page
     {
         $data = $this->form->getState();
 
+        // governorate_id is a UI helper only; the tenant table has no such column
+        unset($data['governorate_id']);
+
         try {
             $tenantId = $service->create($data, $data['plan_id']);
         } catch (\DomainException $e) {
@@ -71,7 +108,7 @@ class CreateClinic extends Page
         }
 
         DB::table('audit_log')->insert([
-            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'id' => (string) Str::uuid(),
             'tenant_id' => $tenantId,
             'scope' => 'platform',
             'user_id' => Auth::id(),
@@ -83,6 +120,6 @@ class CreateClinic extends Page
 
         Notification::make()->title('Clinic created (trial)')->success()->send();
 
-        $this->form->fill();
+        $this->form->fill(['timezone' => 'UTC']);
     }
 }

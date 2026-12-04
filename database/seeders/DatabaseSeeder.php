@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
             RoleSeeder::class,
             FeatureSeeder::class,
              PlatformOwnerSeeder::class,
+             GeographySeeder::class,
         ]);
     }
 }
