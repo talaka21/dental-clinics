@@ -106,6 +106,26 @@ class TenantProvisioningService
                 ]);
             }
 
+                       if (! empty($data['hostname'])) {
+                $hostname = strtolower(trim($data['hostname']));
+
+                if (DB::table('tenant_domain')->where('hostname', $hostname)->exists()) {
+                    throw new \DomainException('Domain is already in use.');
+                }
+
+                DB::table('tenant_domain')->insert([
+                    'id' => (string) Str::uuid(),
+                    'tenant_id' => $tenantId,
+                    'hostname' => $hostname,
+                    'domain_type' => 'custom',
+                    'is_primary' => true,
+                    'is_verified' => true,
+                    'is_active' => true,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+
             return $tenantId;
         });
     }

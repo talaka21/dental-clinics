@@ -42,8 +42,8 @@ class TenantDomainService
 
     public function verify(TenantDomain $domain, string $scope = 'platform', ?string $userId = null): TenantDomain
     {
-        // طريقة التحقق الفعلية (TXT record) خارج نطاق المستند.
-        // هون: نفحص TXT على _dental-verify.{hostname} ، وبالتطوير المحلي (.localhost) نقبل مباشرة.
+        // Real verification is a DNS TXT record (outside this doc's scope).
+        // Local .localhost domains are accepted directly in the local/testing environments.
         if (! $this->checkOwnership($domain)) {
             throw ValidationException::withMessages(['hostname' => 'Verification record not found.']);
         }
@@ -72,7 +72,7 @@ class TenantDomainService
     public function deactivate(TenantDomain $domain, string $scope = 'platform', ?string $userId = null): TenantDomain
     {
         return DB::transaction(function () use ($domain, $scope, $userId) {
-            // دومين primary ما ينلغي تفعيله
+            // A primary domain cannot be deactivated
             if ($domain->is_primary) {
                 throw ValidationException::withMessages(['domain' => 'Set another primary domain first.']);
             }
@@ -89,7 +89,7 @@ class TenantDomainService
         }
 
         return DB::transaction(function () use ($domain, $scope, $userId) {
-            // أولاً نشيل primary القديم (عشان unique على primary_tenant_key)
+            // Clear the old primary first (unique on primary_tenant_key)
             TenantDomain::where('tenant_id', $domain->tenant_id)
                 ->where('is_primary', true)
                 ->where('id', '!=', $domain->id)

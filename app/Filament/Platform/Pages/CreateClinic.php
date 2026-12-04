@@ -42,11 +42,17 @@ class CreateClinic extends Page
                     TextInput::make('legal_name')->required()->maxLength(255),
                     TextInput::make('email')->required()->email()->maxLength(255),
                     TextInput::make('phone')->required()->maxLength(30),
-
+                    TextInput::make('hostname')
+                        ->label('Domain (hostname)')
+                        ->required()
+                        ->maxLength(255)
+                        ->helperText('Example: clinic3.localhost')
+                        ->regex('/^(?=.{1,255}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$|^[a-z0-9-]+\.localhost$/i')
+                        ->unique('tenant_domain', 'hostname'),
                     Select::make('country_code')
                         ->label('Country')
                         ->required()
-                        ->options(fn () => DB::table('country')
+                        ->options(fn() => DB::table('country')
                             ->where('is_active', true)
                             ->pluck('name', 'code'))
                         ->live()
@@ -64,13 +70,13 @@ class CreateClinic extends Page
                     Select::make('governorate_id')
                         ->label('Governorate')
                         ->required()
-                        ->options(fn (callable $get) => $get('country_code')
+                        ->options(fn(callable $get) => $get('country_code')
                             ? DB::table('governorate')
-                                ->where('country_code', $get('country_code'))
-                                ->where('is_active', true)
-                                ->pluck('name', 'id')
+                            ->where('country_code', $get('country_code'))
+                            ->where('is_active', true)
+                            ->pluck('name', 'id')
                             : [])
-                        ->disabled(fn (callable $get) => blank($get('country_code')))
+                        ->disabled(fn(callable $get) => blank($get('country_code')))
                         ->dehydrated(false),
 
                     TextInput::make('timezone')->required()->maxLength(64),
@@ -80,7 +86,7 @@ class CreateClinic extends Page
                     Select::make('plan_id')
                         ->label('Plan')
                         ->required()
-                        ->options(fn () => DB::table('plan')->where('is_active', true)->pluck('name', 'id')),
+                        ->options(fn() => DB::table('plan')->where('is_active', true)->pluck('name', 'id')),
                 ])->columns(2),
 
                 Section::make('Initial Admin')->schema([
