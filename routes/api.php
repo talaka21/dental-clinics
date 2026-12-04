@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Platform\AuthController as PlatformAuthController;
+use App\Http\Controllers\Platform\TenantController;
 use App\Http\Controllers\Tenant\AuthController as TenantAuthController;
 use Illuminate\Support\Facades\Route;
 
@@ -9,6 +10,7 @@ Route::prefix('platform')->group(function () {
 
     Route::middleware(['auth:sanctum', 'platform.session'])->group(function () {
         Route::post('logout', [PlatformAuthController::class, 'logout']);
+        Route::post('tenants', [TenantController::class, 'store']);
     });
 });
 
