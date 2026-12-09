@@ -13,6 +13,9 @@ use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Schema;
+
 use Illuminate\Validation\ValidationException;
 
 class TenantResource extends Resource
@@ -47,7 +50,7 @@ class TenantResource extends Resource
                 Tables\Columns\TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
+                    ->color(fn(string $state): string => match ($state) {
                         'trial' => 'warning',
                         'active' => 'success',
                         'suspended' => 'danger',
@@ -61,11 +64,52 @@ class TenantResource extends Resource
             ])
             ->defaultSort('created_at', 'desc')
             ->actions([
+                Tables\Actions\Action::make('details')
+                    ->label('Details')
+                    ->icon('heroicon-o-eye')
+                    ->modalHeading(fn($record) => 'Clinic Details: ' . $record->tenant_code)
+                    ->modalContent(function ($record) {
+                        $subscription = DB::table('tenant_subscription')
+                            ->join('plan', 'plan.id', '=', 'tenant_subscription.plan_id')
+                            ->where('tenant_subscription.tenant_id', $record->id)
+                            ->orderByDesc('tenant_subscription.created_at')
+                            ->first([
+                                'plan.name as plan_name',
+                                'plan.code as plan_code',
+                                'tenant_subscription.status',
+                                'tenant_subscription.period_start',
+                                'tenant_subscription.period_end',
+                            ]);
+
+                        $lastPayment = Schema::hasTable('tenant_payment_event')
+                            ? DB::table('tenant_payment_event')
+                            ->where('tenant_id', $record->id)
+                            ->orderByDesc('received_at')
+                            ->first(['event_type', 'status', 'received_at'])
+                            : null;
+
+
+                        $stats = [
+                            'branches' => DB::table('clinic_branch')->where('tenant_id', $record->id)->where('is_active', true)->count(),
+                            'users' => DB::table('tenant_user')->where('tenant_id', $record->id)->where('status', 'active')->count(),
+                            'features' => DB::table('tenant_feature')->where('tenant_id', $record->id)->where('enabled', true)->count(),
+                        ];
+
+                        return view('filament.platform.partials.tenant-details', [
+                            'tenant' => $record,
+                            'subscription' => $subscription,
+                            'lastPayment' => $lastPayment,
+                            'stats' => $stats,
+                        ]);
+                    })
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Close'),
+
                 Tables\Actions\Action::make('features')
                     ->label('Features')
                     ->icon('heroicon-o-adjustments-horizontal')
-                    ->modalHeading(fn ($record) => 'Features: ' . $record->tenant_code)
-                    ->modalContent(fn ($record) => view('filament.platform.partials.tenant-features', [
+                    ->modalHeading(fn($record) => 'Features: ' . $record->tenant_code)
+                    ->modalContent(fn($record) => view('filament.platform.partials.tenant-features', [
                         'rows' => DB::table('tenant_feature')
                             ->join('feature', 'feature.id', '=', 'tenant_feature.feature_id')
                             ->where('tenant_feature.tenant_id', $record->id)
@@ -81,7 +125,7 @@ class TenantResource extends Resource
                         Forms\Components\Select::make('feature_code')
                             ->label('Feature')
                             ->required()
-                            ->options(fn () => DB::table('feature')->pluck('code', 'code')),
+                            ->options(fn() => DB::table('feature')->pluck('code', 'code')),
                         Forms\Components\TextInput::make('limit_value')
                             ->label('Limit value (blank = unlimited)')
                             ->numeric()
@@ -120,21 +164,104 @@ class TenantResource extends Resource
                     }),
 
                 Tables\Actions\ActionGroup::make([
-                    self::lifecycleAction('suspend', 'Suspend', 'heroicon-o-pause-circle', 'danger', true,
-                        fn ($record) => in_array($record->status, ['trial', 'active'])),
-                    self::lifecycleAction('reactivate', 'Reactivate', 'heroicon-o-play-circle', 'success', false,
-                        fn ($record) => $record->status === 'suspended'),
-                    self::lifecycleAction('activate', 'Activate (convert trial)', 'heroicon-o-check-badge', 'success', false,
-                        fn ($record) => $record->status === 'trial'),
-                    self::lifecycleAction('cancel', 'Cancel contract', 'heroicon-o-x-circle', 'danger', true,
-                        fn ($record) => in_array($record->status, ['trial', 'active', 'suspended'])),
+                    Tables\Actions\Action::make('editOwnerFields')
+                        ->label('Edit Owner Info')
+                        ->icon('heroicon-o-identification')
+                        ->fillForm(fn($record) => [
+                            'legal_name' => $record->legal_name,
+                            'country_code' => $record->country_code,
+                            'currency_code' => $record->currency_code,
+                        ])
+                        ->form([
+                            Forms\Components\TextInput::make('legal_name')
+                                ->label('Legal Name')
+                                ->required()
+                                ->maxLength(255),
+                            Forms\Components\TextInput::make('country_code')
+                                ->label('Country Code (ISO 2-letter, e.g. SY, AE)')
+                                ->required()
+                                ->length(2),
+                            Forms\Components\TextInput::make('currency_code')
+                                ->label('Currency Code (ISO 3-letter, e.g. SYP, USD)')
+                                ->required()
+                                ->length(3),
+                        ])
+                        ->action(function (array $data, $record) {
+                            $old = [
+                                'legal_name' => $record->legal_name,
+                                'country_code' => $record->country_code,
+                                'currency_code' => $record->currency_code,
+                            ];
 
+                            $new = [
+                                'legal_name' => $data['legal_name'],
+                                'country_code' => strtoupper($data['country_code']),
+                                'currency_code' => strtoupper($data['currency_code']),
+                            ];
+
+                            DB::transaction(function () use ($record, $old, $new) {
+                                DB::table('tenant')
+                                    ->where('id', $record->id)
+                                    ->update(array_merge($new, ['updated_at' => now()]));
+
+                                DB::table('audit_log')->insert([
+                                    'id' => (string) Str::uuid(),
+                                    'tenant_id' => $record->id,
+                                    'scope' => 'platform',
+                                    'user_id' => Auth::id(),
+                                    'entity_type' => 'tenant',
+                                    'entity_id' => $record->id,
+                                    'action' => 'update',
+                                    'old_values' => json_encode($old),
+                                    'new_values' => json_encode($new),
+                                    'ip_address' => request()->ip(),
+                                    'user_agent' => request()->userAgent(),
+                                    'created_at' => now(),
+                                ]);
+                            });
+                            Notification::make()
+                                ->title('Clinic owner fields updated')
+                                ->success()
+                                ->send();
+                        }),
+                    self::lifecycleAction(
+                        'suspend',
+                        'Suspend',
+                        'heroicon-o-pause-circle',
+                        'danger',
+                        true,
+                        fn($record) => in_array($record->status, ['trial', 'active'])
+                    ),
+                    self::lifecycleAction(
+                        'reactivate',
+                        'Reactivate',
+                        'heroicon-o-play-circle',
+                        'success',
+                        false,
+                        fn($record) => $record->status === 'suspended'
+                    ),
+                    self::lifecycleAction(
+                        'activate',
+                        'Activate (convert trial)',
+                        'heroicon-o-check-badge',
+                        'success',
+                        false,
+                        fn($record) => $record->status === 'trial'
+                    ),
+                    self::lifecycleAction(
+                        'cancel',
+                        'Cancel contract',
+                        'heroicon-o-x-circle',
+                        'danger',
+                        true,
+                        fn($record) => in_array($record->status, ['trial', 'active', 'suspended'])
+                    ),
                     Tables\Actions\Action::make('archive')
                         ->label('Archive')
                         ->icon('heroicon-o-archive-box')
                         ->color('gray')
                         ->requiresConfirmation()
-                        ->visible(fn ($record) => $record->status === 'cancelled')
+                        ->visible(fn($record) => $record->status === 'cancelled')
                         ->action(function ($record) {
                             try {
                                 app(TenantLifecycleService::class)->archive($record->id, Auth::id());
@@ -144,17 +271,14 @@ class TenantResource extends Resource
                                     ->body(collect($e->errors())->flatten()->implode(' '))
                                     ->danger()
                                     ->send();
-
                                 return;
                             }
-
                             Notification::make()->title('Clinic archived')->success()->send();
                         }),
                 ]),
             ])
             ->bulkActions([]);
     }
-
     private static function lifecycleAction(
         string $name,
         string $label,
@@ -169,7 +293,6 @@ class TenantResource extends Resource
             ->color($color)
             ->requiresConfirmation()
             ->visible($visible);
-
         if ($askReason) {
             $action->form([
                 Forms\Components\Textarea::make('reason')
@@ -178,7 +301,6 @@ class TenantResource extends Resource
                     ->maxLength(500),
             ]);
         }
-
         return $action->action(function (array $data, $record) use ($name, $label) {
             try {
                 app(TenantLifecycleService::class)->change(
@@ -193,14 +315,11 @@ class TenantResource extends Resource
                     ->body(collect($e->errors())->flatten()->implode(' '))
                     ->danger()
                     ->send();
-
                 return;
             }
-
             Notification::make()->title("{$label} done")->success()->send();
         });
     }
-
     public static function getPages(): array
     {
         return [
