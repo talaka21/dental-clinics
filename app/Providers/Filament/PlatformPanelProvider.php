@@ -27,6 +27,7 @@ class PlatformPanelProvider extends PanelProvider
             ->darkMode(true)
             ->discoverResources(in: app_path('Filament/Platform/Resources'), for: 'App\\Filament\\Platform\\Resources')
             ->discoverPages(in: app_path('Filament/Platform/Pages'), for: 'App\\Filament\\Platform\\Pages')
+            ->discoverWidgets(in: app_path('Filament/Platform/Widgets'), for: 'App\\Filament\\Platform\\Widgets')
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
@@ -38,7 +39,7 @@ class PlatformPanelProvider extends PanelProvider
             ->authMiddleware([
                 Authenticate::class,
                 AuthenticateSession::class,
-                // EnsurePlatformOwner::class,
+                EnsurePlatformOwner::class,
             ]);
     }
 }
