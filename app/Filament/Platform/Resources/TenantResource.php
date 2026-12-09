@@ -40,7 +40,7 @@ class TenantResource extends Resource
                 Tables\Columns\TextColumn::make('status')
                     ->label('Status')
                     ->badge()
-                    ->color(fn (string $state): string => match ($state) {
+                    ->color(fn(string $state): string => match ($state) {
                         'trial' => 'warning',
                         'active' => 'success',
                         'suspended' => 'danger',
@@ -53,7 +53,47 @@ class TenantResource extends Resource
                     ->sortable(),
             ])
             ->defaultSort('created_at', 'desc')
-            ->actions([])
+            ->actions([
+    \Filament\Tables\Actions\Action::make('features')
+        ->label('Features')
+        ->icon('heroicon-o-adjustments-horizontal')
+        ->modalHeading(fn ($record) => 'Features: ' . $record->tenant_code)
+        ->modalContent(fn ($record) => view('filament.platform.partials.tenant-features', [
+            'rows' => \Illuminate\Support\Facades\DB::table('tenant_feature')
+                ->join('feature', 'feature.id', '=', 'tenant_feature.feature_id')
+                ->where('tenant_feature.tenant_id', $record->id)
+                ->get(['feature.code', 'feature.limit_unit', 'tenant_feature.limit_value', 'tenant_feature.valid_until', 'tenant_feature.enabled']),
+        ]))
+        ->modalSubmitAction(false)
+        ->modalCancelActionLabel('Close'),
+
+    \Filament\Tables\Actions\Action::make('editFeature')
+        ->label('Edit limit')
+        ->icon('heroicon-o-pencil-square')
+        ->form([
+            \Filament\Forms\Components\Select::make('feature_code')
+                ->label('Feature')
+                ->required()
+                ->options(fn () => \Illuminate\Support\Facades\DB::table('feature')->pluck('code', 'code')),
+            \Filament\Forms\Components\TextInput::make('limit_value')
+                ->label('Limit value (blank = unlimited)')
+                ->numeric()
+                ->minValue(0),
+            \Filament\Forms\Components\DatePicker::make('valid_until')
+                ->label('Valid until (monthly features only)'),
+        ])
+        ->action(function (array $data, $record) {
+            app(\App\Services\TenantFeatureService::class)->update(
+                $record->id,
+                $data['feature_code'],
+                $data['limit_value'] !== null ? (float) $data['limit_value'] : null,
+                $data['valid_until'] ?? null,
+                \Illuminate\Support\Facades\Auth::id(),
+            );
+
+            \Filament\Notifications\Notification::make()->title('Feature updated')->success()->send();
+        }),
+])
             ->bulkActions([]);
     }
 
