@@ -50,11 +50,22 @@ class StaffResource extends Resource
                     ->label('Deactivate')
                     ->color('danger')
                     ->requiresConfirmation()
-                    ->visible(fn ($record) => $record->status === 'active')
+                    ->visible(fn($record) => $record->status === 'active')
                     ->action(function ($record) {
-                        // \Illuminate\Support\Facades\Log::info('DEACTIVATE_CALLED', ['user' => $record->user_id]);
-
                         app(StaffService::class)->deactivate(
+                            app('currentTenant')->id,
+                            $record->user_id,
+                            \Illuminate\Support\Facades\Auth::id(),
+                        );
+                    }),
+
+                Tables\Actions\Action::make('activate')
+                    ->label('Activate')
+                    ->color('success')
+                    ->requiresConfirmation()
+                    ->visible(fn($record) => $record->status === 'inactive')
+                    ->action(function ($record) {
+                        app(StaffService::class)->activate(
                             app('currentTenant')->id,
                             $record->user_id,
                             \Illuminate\Support\Facades\Auth::id(),

@@ -150,4 +150,18 @@ class StaffService
             'created_at' => now(),
         ]);
     }
+
+    public function activate(string $tenantId, string $memberUserId, ?string $actorId): void
+{
+    DB::transaction(function () use ($tenantId, $memberUserId, $actorId) {
+        $this->assertUserLimit($tenantId);
+
+        DB::table('tenant_user')
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $memberUserId)
+            ->update(['status' => 'active']);
+
+        $this->audit($tenantId, $actorId, 'activate', ['user_id' => $memberUserId]);
+    });
+}
 }
