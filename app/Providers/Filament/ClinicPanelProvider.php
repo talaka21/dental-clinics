@@ -24,7 +24,7 @@ class ClinicPanelProvider extends PanelProvider
         return $panel
             ->id('clinic')
             ->path('clinic')
-            ->brandName(fn () => app()->bound('currentTenant') ? app('currentTenant')->name : 'DENTALOS Clinic')
+            ->brandName(fn() => app()->bound('currentTenant') ? app('currentTenant')->name : 'DENTALOS Clinic')
             ->login()
             ->font('Plus Jakarta Sans', provider: GoogleFontProvider::class)
             ->colors([
@@ -44,19 +44,17 @@ class ClinicPanelProvider extends PanelProvider
             ->discoverResources(in: app_path('Filament/Clinic/Resources'), for: 'App\\Filament\\Clinic\\Resources')
             ->discoverPages(in: app_path('Filament/Clinic/Pages'), for: 'App\\Filament\\Clinic\\Pages')
             ->discoverWidgets(in: app_path('Filament/Clinic/Widgets'), for: 'App\\Filament\\Clinic\\Widgets')
-                   ->middleware([
+            ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
                 ShareErrorsFromSession::class,
                 VerifyCsrfToken::class,
                 SubstituteBindings::class,
+                ResolveAndEnsureTenantMember::class,
             ])
             ->authMiddleware([
                 Authenticate::class,
-                ResolveAndEnsureTenantMember::class,
             ]);
-
-          
     }
 }
