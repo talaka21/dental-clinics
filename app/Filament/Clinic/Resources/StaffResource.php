@@ -52,7 +52,7 @@ class StaffResource extends Resource
                     ->requiresConfirmation()
                     ->visible(fn ($record) => $record->status === 'active')
                     ->action(function ($record) {
-                        \Illuminate\Support\Facades\Log::info('DEACTIVATE_CALLED', ['user' => $record->user_id]);
+                        // \Illuminate\Support\Facades\Log::info('DEACTIVATE_CALLED', ['user' => $record->user_id]);
 
                         app(StaffService::class)->deactivate(
                             app('currentTenant')->id,
