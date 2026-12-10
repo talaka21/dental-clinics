@@ -35,7 +35,7 @@ class ClinicPanelProvider extends PanelProvider
                 'warning' => Color::Amber,
                 'danger' => Color::Rose,
             ])
-            ->darkMode(true)
+            ->darkMode(false)
             ->assets([
                 Css::make('platform-theme', asset('css/filament/platform/theme.css')),
             ])
