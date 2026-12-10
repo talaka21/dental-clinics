@@ -11,7 +11,6 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 
 class StaffResource extends Resource
 {
@@ -53,6 +52,8 @@ class StaffResource extends Resource
                     ->requiresConfirmation()
                     ->visible(fn ($record) => $record->status === 'active')
                     ->action(function ($record) {
+                        \Illuminate\Support\Facades\Log::info('DEACTIVATE_CALLED', ['user' => $record->user_id]);
+
                         app(StaffService::class)->deactivate(
                             app('currentTenant')->id,
                             $record->user_id,
