@@ -48,6 +48,45 @@ class ProviderService
             return $id;
         });
     }
+    public function deactivate(string $tenantId, string $providerId, ?string $actorUserId): void
+    {
+        DB::transaction(function () use ($tenantId, $providerId, $actorUserId) {
+            $provider = DB::table('provider')
+                ->where('id', $providerId)
+                ->where('tenant_id', $tenantId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $provider || ! $provider->is_active) {
+                throw ValidationException::withMessages(['provider' => 'Provider is already inactive or not found.']);
+            }
+
+            DB::table('provider')->where('id', $providerId)->update(['is_active' => false]);
+
+            $this->audit($tenantId, $actorUserId, 'deactivate', $providerId, ['is_active' => false]);
+        });
+    }
+
+    public function activate(string $tenantId, string $providerId, ?string $actorUserId): void
+    {
+        DB::transaction(function () use ($tenantId, $providerId, $actorUserId) {
+            $provider = DB::table('provider')
+                ->where('id', $providerId)
+                ->where('tenant_id', $tenantId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $provider || $provider->is_active) {
+                throw ValidationException::withMessages(['provider' => 'Provider is already active or not found.']);
+            }
+
+            $this->assertProviderLimit($tenantId);
+
+            DB::table('provider')->where('id', $providerId)->update(['is_active' => true]);
+
+            $this->audit($tenantId, $actorUserId, 'activate', $providerId, ['is_active' => true]);
+        });
+    }
 
     private function assertProviderLimit(string $tenantId): void
     {

@@ -3,6 +3,7 @@
 namespace App\Filament\Clinic\Resources\ProviderResource\Pages;
 
 use App\Filament\Clinic\Resources\ProviderResource;
+use App\Models\Provider;
 use App\Services\ProviderService;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -42,14 +43,21 @@ class CreateProvider extends CreateRecord
         ])->columns(2);
     }
 
-    protected function handleRecordCreation(array $data): Model
+           protected function handleRecordCreation(array $data): Model
     {
-        app(ProviderService::class)->create(
+        $id = app(ProviderService::class)->create(
             app('currentTenant')->id,
             $data,
             Auth::id(),
         );
 
-        return new \App\Models\Provider();
+        return \App\Models\Provider::findOrFail($id);
     }
+
+    protected function getRedirectUrl(): string
+    {
+        return $this->getResource()::getUrl('index');
+    }
+
+
 }
