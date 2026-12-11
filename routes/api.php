@@ -21,3 +21,10 @@ Route::prefix('tenant')->middleware('resolve.tenant')->group(function () {
         Route::post('logout', [TenantAuthController::class, 'logout']);
     });
 });
+use App\Http\Controllers\Clinic\BranchController;
+
+Route::prefix('clinic')
+    ->middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])
+    ->group(function () {
+        Route::get('branches', [BranchController::class, 'index']);
+    });
