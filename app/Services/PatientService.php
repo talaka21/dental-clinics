@@ -8,106 +8,115 @@ use Illuminate\Validation\ValidationException;
 
 class PatientService
 {
-    public function findPotentialDuplicates(string $tenantId, array $data): array
+    /**
+     * البحث عن مرضى مشابهين داخل نفس العيادة (برقم الهوية، الهاتف، أو الاسم الكامل)
+     */
+    public function findSimilar(string $tenantId, array $data): array
     {
         $query = DB::table('patient')
             ->where('tenant_id', $tenantId)
-            ->where('status', 'active')
-            ->where(function ($q) use ($data) {
-                $hasCondition = false;
+            ->where('status', '!=', 'archived');
 
-                if (! empty($data['phone'])) {
-                    $q->orWhere('phone', trim($data['phone']));
-                    $hasCondition = true;
-                }
+        $hasCondition = false;
 
-                if (! empty($data['national_id'])) {
-                    $q->orWhere('national_id', trim($data['national_id']));
-                    $hasCondition = true;
-                }
+        $query->where(function ($q) use ($data, &$hasCondition) {
+            if (! empty($data['national_id'])) {
+                $q->orWhere('national_id', $data['national_id']);
+                $hasCondition = true;
+            }
+            if (! empty($data['phone'])) {
+                $q->orWhere('phone', $data['phone']);
+                $hasCondition = true;
+            }
+            if (! empty($data['first_name']) && ! empty($data['last_name'])) {
+                $q->orWhere(function ($nameQ) use ($data) {
+                    $nameQ->where('first_name', $data['first_name'])
+                          ->where('last_name', $data['last_name']);
+                });
+                $hasCondition = true;
+            }
+        });
 
-                if (! empty($data['first_name']) && ! empty($data['last_name'])) {
-                    $q->orWhere(function ($nameQ) use ($data) {
-                        $nameQ->where('first_name', trim($data['first_name']))
-                              ->where('last_name', trim($data['last_name']));
-                    });
-                    $hasCondition = true;
-                }
+        if (! $hasCondition) {
+            return [];
+        }
 
-                if (! $hasCondition) {
-                    $q->whereRaw('1 = 0');
-                }
-            });
-
-        return $query->get(['patient_number', 'first_name', 'last_name', 'phone', 'national_id'])->all();
+        return $query->get([
+            'id',
+            'patient_number',
+            'first_name',
+            'last_name',
+            'phone',
+            'national_id',
+            'date_of_birth',
+            'status',
+        ])->all();
     }
 
-    public function create(string $tenantId, array $data, ?string $actorUserId, bool $force = false): string
+    public function create(string $tenantId, array $data, ?string $actorUserId): string
     {
-        return DB::transaction(function () use ($tenantId, $data, $actorUserId, $force) {
-            if (! $force) {
-                $duplicates = $this->findPotentialDuplicates($tenantId, $data);
-                if (! empty($duplicates)) {
-                    $first = $duplicates[0];
-                    throw ValidationException::withMessages([
-                        'duplicate_warning' => "Possible duplicate patient found: {$first->first_name} {$first->last_name} ({$first->patient_number}). Check 'Confirm creation despite similar patient' to proceed.",
-                    ]);
-                }
-            }
-
-            // Generate next sequential patient_number for this tenant (with lockForUpdate)
-            $count = DB::table('patient')
-                ->where('tenant_id', $tenantId)
-                ->lockForUpdate()
-                ->count();
-
-            $patientNumber = ! empty($data['patient_number'])
-                ? trim($data['patient_number'])
-                : 'PT-' . str_pad((string) ($count + 1), 4, '0', STR_PAD_LEFT);
-
-            if (DB::table('patient')->where('tenant_id', $tenantId)->where('patient_number', $patientNumber)->exists()) {
-                throw ValidationException::withMessages([
-                    'patient_number' => "Patient number {$patientNumber} is already in use in this clinic.",
-                ]);
-            }
-
+        return DB::transaction(function () use ($tenantId, $data, $actorUserId) {
             $id = (string) Str::uuid();
             $now = now();
 
-            $record = [
+            // توليد رقم مريض تسلسلي خاص بالعيادة (PAT-0001)
+            $count = DB::table('patient')->where('tenant_id', $tenantId)->lockForUpdate()->count();
+            $patientNumber = 'PAT-' . str_pad((string) ($count + 1), 4, '0', STR_PAD_LEFT);
+
+            DB::table('patient')->insert([
                 'id' => $id,
                 'tenant_id' => $tenantId,
                 'patient_number' => $patientNumber,
-                'first_name' => trim($data['first_name']),
-                'last_name' => trim($data['last_name']),
+                'first_name' => $data['first_name'],
+                'last_name' => $data['last_name'],
                 'date_of_birth' => $data['date_of_birth'] ?? null,
                 'gender' => $data['gender'] ?? null,
-                'phone' => ! empty($data['phone']) ? trim($data['phone']) : null,
-                'national_id' => ! empty($data['national_id']) ? trim($data['national_id']) : null,
+                'phone' => $data['phone'],
+                'national_id' => $data['national_id'] ?? null,
                 'emergency_contact_name' => $data['emergency_contact_name'] ?? null,
                 'emergency_contact_phone' => $data['emergency_contact_phone'] ?? null,
-                'email' => ! empty($data['email']) ? trim($data['email']) : null,
+                'email' => $data['email'] ?? null,
                 'address' => $data['address'] ?? null,
                 'status' => 'active',
                 'created_at' => $now,
                 'updated_at' => $now,
-            ];
+            ]);
 
-            DB::table('patient')->insert($record);
-
-            DB::table('audit_log')->insert([
-                'id' => (string) Str::uuid(),
-                'tenant_id' => $tenantId,
-                'scope' => 'tenant',
-                'user_id' => $actorUserId,
-                'entity_type' => 'patient',
-                'entity_id' => $id,
-                'action' => 'create',
-                'new_values' => json_encode(['patient_number' => $patientNumber, 'name' => "{$record['first_name']} {$record['last_name']}"]),
-                'created_at' => $now,
+            $this->audit($tenantId, $actorUserId, 'create', $id, [
+                'patient_number' => $patientNumber,
+                'first_name' => $data['first_name'],
+                'last_name' => $data['last_name'],
+                'phone' => $data['phone'],
             ]);
 
             return $id;
+        });
+    }
+
+    public function update(string $tenantId, string $patientId, array $data, ?string $actorUserId): void
+    {
+        DB::transaction(function () use ($tenantId, $patientId, $data, $actorUserId) {
+            $patient = DB::table('patient')
+                ->where('id', $patientId)
+                ->where('tenant_id', $tenantId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $patient) {
+                throw ValidationException::withMessages(['patient' => 'Patient not found.']);
+            }
+
+            $fields = array_intersect_key($data, array_flip([
+                'first_name', 'last_name', 'date_of_birth', 'gender',
+                'phone', 'national_id', 'emergency_contact_name',
+                'emergency_contact_phone', 'email', 'address',
+            ]));
+
+            $fields['updated_at'] = now();
+
+            DB::table('patient')->where('id', $patientId)->update($fields);
+
+            $this->audit($tenantId, $actorUserId, 'update', $patientId, $fields);
         });
     }
 
@@ -124,22 +133,27 @@ class PatientService
                 throw ValidationException::withMessages(['patient' => 'Patient is already archived or not found.']);
             }
 
-            DB::table('patient')
-                ->where('id', $patientId)
-                ->update(['status' => 'archived', 'updated_at' => now()]);
-
-            DB::table('audit_log')->insert([
-                'id' => (string) Str::uuid(),
-                'tenant_id' => $tenantId,
-                'scope' => 'tenant',
-                'user_id' => $actorUserId,
-                'entity_type' => 'patient',
-                'entity_id' => $patientId,
-                'action' => 'archive',
-                'old_values' => json_encode(['status' => 'active']),
-                'new_values' => json_encode(['status' => 'archived']),
-                'created_at' => now(),
+            DB::table('patient')->where('id', $patientId)->update([
+                'status' => 'archived',
+                'updated_at' => now(),
             ]);
+
+            $this->audit($tenantId, $actorUserId, 'archive', $patientId, ['status' => 'archived']);
         });
+    }
+
+    private function audit(string $tenantId, ?string $userId, string $action, string $entityId, array $new): void
+    {
+        DB::table('audit_log')->insert([
+            'id' => (string) Str::uuid(),
+            'tenant_id' => $tenantId,
+            'scope' => 'tenant',
+            'user_id' => $userId,
+            'entity_type' => 'patient',
+            'entity_id' => $entityId,
+            'action' => $action,
+            'new_values' => json_encode($new),
+            'created_at' => now(),
+        ]);
     }
 }

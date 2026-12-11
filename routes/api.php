@@ -1,6 +1,9 @@
 <?php
 
+use App\Http\Controllers\Clinic\AppointmentController;
 use App\Http\Controllers\Clinic\BranchController;
+use App\Http\Controllers\Clinic\DashboardController;
+use App\Http\Controllers\Clinic\PatientController;
 use App\Http\Controllers\Clinic\ProviderController;
 use App\Http\Controllers\Clinic\ProviderScheduleController;
 use App\Http\Controllers\Clinic\StaffController;
@@ -27,6 +30,9 @@ Route::prefix('tenant')->middleware('resolve.tenant')->group(function () {
 });
 
 Route::middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])->group(function () {
+    // Dashboard Stats
+    Route::get('/clinic/dashboard/stats', [DashboardController::class, 'stats']);
+
     // Branches
     Route::get('/clinic/branches', [BranchController::class, 'index']);
 
@@ -46,4 +52,18 @@ Route::middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])->group(f
     Route::get('/clinic/provider-schedules', [ProviderScheduleController::class, 'index']);
     Route::post('/clinic/provider-schedules', [ProviderScheduleController::class, 'store']);
     Route::patch('/clinic/provider-schedules/{id}/deactivate', [ProviderScheduleController::class, 'deactivate']);
+
+    // Patients
+    Route::get('/clinic/patients', [PatientController::class, 'index']);
+    Route::post('/clinic/patients', [PatientController::class, 'store']);
+    Route::get('/clinic/patients/{id}', [PatientController::class, 'show']);
+    Route::patch('/clinic/patients/{id}', [PatientController::class, 'update']);
+    Route::patch('/clinic/patients/{id}/archive', [PatientController::class, 'archive']);
+
+    // Appointments
+    Route::get('/clinic/appointments', [AppointmentController::class, 'index']);
+    Route::get('/clinic/appointments/availability', [AppointmentController::class, 'checkAvailability']);
+    Route::post('/clinic/appointments', [AppointmentController::class, 'store']);
+    Route::patch('/clinic/appointments/{id}/status', [AppointmentController::class, 'transition']);
+    Route::get('/clinic/appointments/{id}/history', [AppointmentController::class, 'history']);
 });
