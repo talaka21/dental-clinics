@@ -207,6 +207,109 @@ class LabOrderService
             ]);
         });
     }
+    public function uploadOrderFile(string $tenantId, string $orderId, \Illuminate\Http\UploadedFile $file, string $fileType, string $actorUserId): array
+    {
+        return DB::transaction(function () use ($tenantId, $orderId, $file, $fileType, $actorUserId) {
+            $order = DB::table('lab_order')->where('id', $orderId)->where('tenant_id', $tenantId)->first();
+            if (! $order) {
+                throw ValidationException::withMessages(['order' => 'Lab order not found.']);
+            }
+
+            $sizeBytes = $file->getSize();
+            $feature = DB::table('feature')->where('code', 'file_storage')->first();
+            if ($feature) {
+                $tf = DB::table('tenant_feature')->where('tenant_id', $tenantId)->where('feature_id', $feature->id)->lockForUpdate()->first();
+                if ($tf && $tf->limit_value !== null) {
+                    $usedBytes = (int) DB::table('file_object')->where('tenant_id', $tenantId)->sum('size_bytes');
+                    if (($usedBytes + $sizeBytes) > ((float) $tf->limit_value * 1024 * 1024)) {
+                        throw ValidationException::withMessages(['file' => 'Tenant file storage limit exceeded.']);
+                    }
+                }
+            }
+
+            $fileId = (string) Str::uuid();
+            $orderFileId = (string) Str::uuid();
+            $now = now();
+            $storageKey = "tenants/{$tenantId}/lab_orders/{$orderId}/{$fileId}_" . $file->getClientOriginalName();
+            \Illuminate\Support\Facades\Storage::disk('local')->put($storageKey, file_get_contents($file->getRealPath()));
+
+            DB::table('file_object')->insert([
+                'id' => $fileId,
+                'tenant_id' => $tenantId,
+                'storage_key' => $storageKey,
+                'original_name' => $file->getClientOriginalName(),
+                'mime_type' => $file->getClientMimeType(),
+                'size_bytes' => $sizeBytes,
+                'checksum' => hash_file('sha256', $file->getRealPath()),
+                'uploaded_by' => $actorUserId,
+                'created_at' => $now,
+            ]);
+
+            DB::table('lab_order_file')->insert([
+                'id' => $orderFileId,
+                'tenant_id' => $tenantId,
+                'lab_order_id' => $orderId,
+                'file_id' => $fileId,
+                'file_type' => $fileType,
+                'created_at' => $now,
+            ]);
+
+            if ($feature) {
+                DB::table('usage_record')->insert([
+                    'id' => (string) Str::uuid(),
+                    'tenant_id' => $tenantId,
+                    'feature_id' => $feature->id,
+                    'period_start' => $now->copy()->startOfMonth()->toDateString(),
+                    'period_end' => $now->copy()->endOfMonth()->toDateString(),
+                    'quantity' => round($sizeBytes / (1024 * 1024), 4),
+                    'created_at' => $now,
+                ]);
+            }
+
+            $this->audit($tenantId, $actorUserId, 'lab_order_file', $orderFileId, 'upload', [
+                'lab_order_id' => $orderId,
+                'file_type' => $fileType,
+                'file_id' => $fileId,
+            ]);
+
+            return ['lab_order_file_id' => $orderFileId, 'file_id' => $fileId];
+        });
+    }
+
+    public function reportIssue(string $tenantId, string $orderId, string $issueType, string $description, string $actorUserId): string
+    {
+        return DB::transaction(function () use ($tenantId, $orderId, $issueType, $description, $actorUserId) {
+            $order = DB::table('lab_order')->where('id', $orderId)->where('tenant_id', $tenantId)->first();
+            if (! $order) {
+                throw ValidationException::withMessages(['order' => 'Lab order not found.']);
+            }
+
+            $id = (string) Str::uuid();
+            $now = now();
+
+            // US-DEN-38: الإبلاغ عن المشكلة بدون تغيير حالة الطلب
+            DB::table('lab_order_issue')->insert([
+                'id' => $id,
+                'tenant_id' => $tenantId,
+                'lab_order_id' => $orderId,
+                'issue_type' => $issueType,
+                'description' => $description,
+                'resolution' => null,
+                'reported_by' => $actorUserId,
+                'resolved_by' => null,
+                'reported_at' => $now,
+                'resolved_at' => null,
+            ]);
+
+            $this->audit($tenantId, $actorUserId, 'lab_order_issue', $id, 'report', [
+                'lab_order_id' => $orderId,
+                'issue_type' => $issueType,
+            ]);
+
+            return $id;
+        });
+    }
+
 
     private function audit(string $tenantId, ?string $userId, string $entityType, string $entityId, string $action, array $new): void
     {

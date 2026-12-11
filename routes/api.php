@@ -15,6 +15,12 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Clinic\PatientConsentDocumentController;
 use App\Http\Controllers\Clinic\InvoiceController;
 use App\Http\Controllers\Clinic\LabController;
+use App\Http\Controllers\Clinic\ClinicalPatientController;
+use App\Http\Controllers\Clinic\TreatmentPlanController;
+use App\Http\Controllers\Clinic\ClinicalCareController;
+
+
+
 use App\Http\Controllers\Clinic\NotificationController;
 
 Route::prefix('platform')->group(function () {
@@ -120,4 +126,47 @@ Route::middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])->group(f
     // Notifications
     Route::get('/clinic/notifications', [NotificationController::class, 'index']);
     Route::patch('/clinic/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
+
+    // Clinical Patient Records (Dentist)
+    Route::post('/clinic/patients/{patientId}/medical-history', [ClinicalPatientController::class, 'storeMedicalHistory']);
+    Route::patch('/clinic/patients/{patientId}/medical-history/{historyId}', [ClinicalPatientController::class, 'updateMedicalHistory']);
+    Route::post('/clinic/patients/{patientId}/allergies', [ClinicalPatientController::class, 'storeAllergy']);
+    Route::patch('/clinic/patients/{patientId}/allergies/{allergyId}/resolve', [ClinicalPatientController::class, 'resolveAllergy']);
+    Route::post('/clinic/patients/{patientId}/dental-chart', [ClinicalPatientController::class, 'storeDentalChart']);
+    Route::get('/clinic/patients/{patientId}/clinical-history', [ClinicalPatientController::class, 'clinicalHistory']);
+
+    // Procedure Catalog & Materials
+Route::get('/clinic/procedures', [TreatmentPlanController::class, 'listProcedures']);
+Route::post('/clinic/procedures', [TreatmentPlanController::class, 'storeProcedure']);
+Route::patch('/clinic/procedures/{id}', [TreatmentPlanController::class, 'updateProcedure']);
+Route::post('/clinic/procedures/{procedureId}/materials', [TreatmentPlanController::class, 'upsertProcedureMaterial']);
+
+// Treatment Plans
+Route::post('/clinic/treatment-plans', [TreatmentPlanController::class, 'storePlan']);
+Route::get('/clinic/treatment-plans/{id}', [TreatmentPlanController::class, 'showPlan']);
+Route::post('/clinic/treatment-plans/{planId}/phases', [TreatmentPlanController::class, 'addPhase']);
+Route::post('/clinic/treatment-plans/{planId}/steps', [TreatmentPlanController::class, 'addStep']);
+Route::patch('/clinic/treatment-plans/{planId}/status', [TreatmentPlanController::class, 'updatePlanStatus']);
+Route::post('/clinic/treatment-plans/{planId}/accept', [TreatmentPlanController::class, 'acceptPlan']);
+
+// Clinical Notes, Performed Procedures, X-Rays & Voice Notes
+Route::post('/clinic/clinical-notes', [ClinicalCareController::class, 'storeNote']);
+Route::patch('/clinic/clinical-notes/{id}', [ClinicalCareController::class, 'updateNote']);
+Route::post('/clinic/clinical-notes/{id}/sign', [ClinicalCareController::class, 'signNote']);
+Route::post('/clinic/clinical-notes/{id}/amend', [ClinicalCareController::class, 'amendNote']);
+Route::get('/clinic/clinical-notes/{id}/versions', [ClinicalCareController::class, 'noteVersions']);
+
+Route::post('/clinic/performed-procedures', [ClinicalCareController::class, 'storePerformedProcedure']);
+
+Route::post('/clinic/xrays', [ClinicalCareController::class, 'uploadXray']);
+Route::post('/clinic/xrays/{id}/reviews', [ClinicalCareController::class, 'reviewXray']);
+
+Route::post('/clinic/voice-notes', [ClinicalCareController::class, 'uploadVoiceNote']);
+Route::post('/clinic/voice-notes/{id}/confirm', [ClinicalCareController::class, 'confirmVoiceNote']);
+
+Route::get('/clinic/lab-orders/{orderId}/files', [LabController::class, 'listOrderFiles']);
+Route::post('/clinic/lab-orders/{orderId}/files', [LabController::class, 'uploadOrderFile']);
+Route::post('/clinic/lab-orders/{orderId}/issues', [LabController::class, 'reportIssue']);
+
+
 });

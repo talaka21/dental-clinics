@@ -118,7 +118,6 @@ class AppointmentController extends Controller
             'data' => ['id' => $id],
         ], 201);
     }
-
     public function transition(TransitionAppointmentRequest $request, string $id, AccessService $access, AppointmentService $appointmentService): JsonResponse
     {
         $user = $request->user();
@@ -140,6 +139,23 @@ class AppointmentController extends Controller
 
         $canOverride = $access->can($user->id, $tenantId, 'appointment.status.override');
 
+        // US-DEN-13: إذا لم يكن المستخدم إدارياً (لا يملك appointment.create أو override)، يجب أن يكون الموعد خاصاً به كطبيب
+        if (! $access->can($user->id, $tenantId, 'appointment.create') && ! $canOverride) {
+            $providerId = DB::table('provider')
+                ->where('tenant_id', $tenantId)
+                ->where('user_id', $user->id)
+                ->where('is_active', true)
+                ->value('id');
+
+            $isOwnAppt = $providerId && DB::table('appointment')
+                ->where('id', $id)
+                ->where('tenant_id', $tenantId)
+                ->where('provider_id', $providerId)
+                ->exists();
+
+            abort_unless($isOwnAppt, 403, 'Dentists can only update status of their own appointments.');
+        }
+
         $appointmentService->transitionStatus(
             $tenantId,
             $id,
@@ -151,6 +167,7 @@ class AppointmentController extends Controller
 
         return response()->json(['message' => "Appointment status updated to {$newStatus}."]);
     }
+
 
     public function history(Request $request, string $id, AccessService $access): JsonResponse
     {

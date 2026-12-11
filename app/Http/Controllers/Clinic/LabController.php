@@ -156,4 +156,66 @@ class LabController extends Controller
 
         return response()->json(['message' => 'Lab order issue resolved.']);
     }
+        public function listOrderFiles(Request $request, string $orderId, AccessService $access): JsonResponse
+    {
+        $user = $request->user();
+        $tenantId = $request->attributes->get('tenant_id');
+
+        abort_unless($access->can($user->id, $tenantId, 'lab.file.view'), 403, 'Forbidden.');
+
+        $files = DB::table('lab_order_file')
+            ->join('file_object', 'file_object.id', '=', 'lab_order_file.file_id')
+            ->leftJoin('app_user', 'app_user.id', '=', 'file_object.uploaded_by')
+            ->where('lab_order_file.tenant_id', $tenantId)
+            ->where('lab_order_file.lab_order_id', $orderId)
+            ->orderByDesc('lab_order_file.created_at')
+            ->get([
+                'lab_order_file.id',
+                'lab_order_file.file_type',
+                'lab_order_file.created_at',
+                'file_object.id as file_id',
+                'file_object.original_name',
+                'file_object.mime_type',
+                'file_object.size_bytes',
+                'app_user.first_name as uploaded_by_first_name',
+                'app_user.last_name as uploaded_by_last_name',
+            ]);
+
+        return response()->json(['data' => $files]);
+    }
+
+    public function uploadOrderFile(Request $request, string $orderId, AccessService $access, LabOrderService $labService): JsonResponse
+    {
+        $user = $request->user();
+        $tenantId = $request->attributes->get('tenant_id');
+
+        abort_unless($access->can($user->id, $tenantId, 'lab.file.upload'), 403, 'Forbidden.');
+
+        $request->validate([
+            'file_type' => ['required', 'string', 'in:lab_result,invoice,other'],
+            'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp,stl,obj,zip', 'max:20480'],
+        ]);
+
+        $res = $labService->uploadOrderFile($tenantId, $orderId, $request->file('file'), $request->input('file_type'), $user->id);
+
+        return response()->json(['message' => 'Lab order file uploaded.', 'data' => $res], 201);
+    }
+
+    public function reportIssue(Request $request, string $orderId, AccessService $access, LabOrderService $labService): JsonResponse
+    {
+        $user = $request->user();
+        $tenantId = $request->attributes->get('tenant_id');
+
+        abort_unless($access->can($user->id, $tenantId, 'lab.issue.report'), 403, 'Forbidden.');
+
+        $validated = $request->validate([
+            'issue_type' => ['required', 'string', 'max:50'],
+            'description' => ['required', 'string', 'max:1000'],
+        ]);
+
+        $id = $labService->reportIssue($tenantId, $orderId, $validated['issue_type'], $validated['description'], $user->id);
+
+        return response()->json(['message' => 'Lab order issue reported.', 'data' => ['id' => $id]], 201);
+    }
+
 }

@@ -18,12 +18,16 @@ class NotificationController extends Controller
 
         abort_unless($access->can($user->id, $tenantId, 'notification.manage'), 403, 'Forbidden.');
 
-        // US-SEC-31 Scenario 1: الإشعارات الموجهة للمستخدم نفسه أو الإشعارات الموجهة لمرضى العيادة
+        // US-SEC-31 & US-DEN-40: السكرتيرة والأدمن فقط يرون إشعارات المرضى، أما الطبيب فيرى إشعاراته الخاصة فقط
+        $canSeePatientNotifs = $access->can($user->id, $tenantId, 'patient.create');
+
         $query = DB::table('notification')
             ->where('tenant_id', $tenantId)
-            ->where(function ($q) use ($user) {
-                $q->where('recipient_user_id', $user->id)
-                  ->orWhereNotNull('patient_id');
+            ->where(function ($q) use ($user, $canSeePatientNotifs) {
+                $q->where('recipient_user_id', $user->id);
+                if ($canSeePatientNotifs) {
+                    $q->orWhereNotNull('patient_id');
+                }
             })
             ->orderByDesc('created_at');
 
@@ -44,12 +48,16 @@ class NotificationController extends Controller
 
         abort_unless($access->can($user->id, $tenantId, 'notification.manage'), 403, 'Forbidden.');
 
+        $canSeePatientNotifs = $access->can($user->id, $tenantId, 'patient.create');
+
         $notification = DB::table('notification')
             ->where('id', $id)
             ->where('tenant_id', $tenantId)
-            ->where(function ($q) use ($user) {
-                $q->where('recipient_user_id', $user->id)
-                  ->orWhereNotNull('patient_id');
+            ->where(function ($q) use ($user, $canSeePatientNotifs) {
+                $q->where('recipient_user_id', $user->id);
+                if ($canSeePatientNotifs) {
+                    $q->orWhereNotNull('patient_id');
+                }
             })
             ->first();
 
