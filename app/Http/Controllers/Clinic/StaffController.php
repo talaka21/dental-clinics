@@ -142,4 +142,20 @@ class StaffController extends Controller
 
         return response()->json(['message' => 'Staff member deactivated.']);
     }
+
+    public function roles(Request $request, AccessService $access): JsonResponse
+    {
+        $user = $request->user();
+        $tenantId = $request->attributes->get('tenant_id');
+
+        abort_unless($access->can($user->id, $tenantId, 'user.manage'), 403, 'Forbidden.');
+
+        $roles = DB::table('role')
+            ->where('role_scope', 'tenant')
+            ->where(fn ($q) => $q->whereNull('tenant_id')->orWhere('tenant_id', $tenantId))
+            ->orderBy('name')
+            ->get(['id', 'name', 'description', 'is_system_role']);
+
+        return response()->json(['data' => $roles]);
+    }
 }

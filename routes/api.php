@@ -66,4 +66,11 @@ Route::middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])->group(f
     Route::post('/clinic/appointments', [AppointmentController::class, 'store']);
     Route::patch('/clinic/appointments/{id}/status', [AppointmentController::class, 'transition']);
     Route::get('/clinic/appointments/{id}/history', [AppointmentController::class, 'history']);
+
+    // Branches
+    Route::get('/clinic/branches', [BranchController::class, 'index']);
+    Route::post('/clinic/branches', [BranchController::class, 'store']);
+
+    // Staff & Roles
+    Route::get('/clinic/roles', [StaffController::class, 'roles']);
 });

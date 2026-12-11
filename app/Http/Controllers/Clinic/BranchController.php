@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Clinic;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Clinic\StoreBranchRequest;
 use App\Services\AccessService;
+use App\Services\BranchService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,8 +17,6 @@ class BranchController extends Controller
         $user = $request->user();
         $tenantId = $request->attributes->get('tenant_id');
 
-        // Reading the branch list requires the branch.manage permission
-        // (Admins have it; Secretary/Dentist do not, so this list stays admin-only for now)
         abort_unless($access->can($user->id, $tenantId, 'branch.manage'), 403, 'Forbidden.');
 
         $branchIds = $access->allowedBranchIds($user->id, $tenantId);
@@ -28,5 +28,23 @@ class BranchController extends Controller
             ->get(['id', 'code', 'name', 'phone', 'email', 'address', 'timezone', 'is_active']);
 
         return response()->json(['data' => $branches]);
+    }
+
+    public function store(StoreBranchRequest $request, AccessService $access, BranchService $branchService): JsonResponse
+    {
+        $user = $request->user();
+        $tenantId = $request->attributes->get('tenant_id');
+
+        abort_unless($access->can($user->id, $tenantId, 'branch.manage'), 403, 'Forbidden.');
+
+        $validated = $request->validated();
+        $validated['timezone'] = $validated['timezone'] ?? null;
+
+        $branch = $branchService->create($tenantId, $validated, $user->id);
+
+        return response()->json([
+            'message' => 'Branch created successfully.',
+            'data' => $branch,
+        ], 201);
     }
 }
