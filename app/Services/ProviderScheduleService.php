@@ -11,45 +11,43 @@ class ProviderScheduleService
     public function create(string $tenantId, array $data, ?string $actorUserId): string
     {
         return DB::transaction(function () use ($tenantId, $data, $actorUserId) {
-            if ($data['end_time'] <= $data['start_time']) {
-                throw ValidationException::withMessages(['end_time' => 'End time must be after start time.']);
-            }
-
-            if ((int) $data['slot_minutes'] <= 0) {
-                throw ValidationException::withMessages(['slot_minutes' => 'Slot duration must be greater than 0 minutes.']);
-            }
-
-            if (! empty($data['valid_to']) && $data['valid_to'] < $data['valid_from']) {
-                throw ValidationException::withMessages(['valid_to' => 'Valid to date must be on or after valid from date.']);
-            }
-
-            // Check overlapping active schedules for the same provider & weekday
-            $overlapExists = DB::table('provider_schedule')
+            // 1. التأكد أن الطبيب ينتمي لهذه العيادة ونشط
+            $provider = DB::table('provider')
+                ->where('id', $data['provider_id'])
                 ->where('tenant_id', $tenantId)
-                ->where('provider_id', $data['provider_id'])
-                ->where('weekday', (int) $data['weekday'])
-                ->where('is_active', true)
-                ->where('start_time', '<', $data['end_time'])
-                ->where('end_time', '>', $data['start_time'])
-                ->where(function ($q) use ($data) {
-                    $q->whereNull('valid_to')
-                      ->orWhere('valid_to', '>=', $data['valid_from']);
-                })
-                ->when(! empty($data['valid_to']), function ($q) use ($data) {
-                    $q->where('valid_from', '<=', $data['valid_to']);
-                })
-                ->lockForUpdate()
-                ->exists();
+                ->first();
 
-            if ($overlapExists) {
-                throw ValidationException::withMessages([
-                    'start_time' => 'This provider already has an overlapping active schedule on this weekday.',
-                ]);
+            if (! $provider || ! $provider->is_active) {
+                throw ValidationException::withMessages(['provider_id' => 'Provider must be active and belong to this clinic.']);
             }
+
+            // 2. التأكد أن الفرع ينتمي لهذه العيادة ونشط
+            $branch = DB::table('clinic_branch')
+                ->where('id', $data['branch_id'])
+                ->where('tenant_id', $tenantId)
+                ->first();
+
+            if (! $branch || ! $branch->is_active) {
+                throw ValidationException::withMessages(['branch_id' => 'Branch must be active and belong to this clinic.']);
+            }
+
+            $validFrom = $data['valid_from'] ?? now()->toDateString();
+            $validTo = $data['valid_to'] ?? null;
+
+            // 3. فحص تداخل الأوقات لنفس الطبيب في نفس اليوم (حتى لو في فرع آخر)
+            $this->assertNoOverlap(
+                $tenantId,
+                $data['provider_id'],
+                (int) $data['weekday'],
+                $data['start_time'],
+                $data['end_time'],
+                $validFrom,
+                $validTo
+            );
 
             $id = (string) Str::uuid();
 
-            $record = [
+            DB::table('provider_schedule')->insert([
                 'id' => $id,
                 'tenant_id' => $tenantId,
                 'branch_id' => $data['branch_id'],
@@ -57,24 +55,18 @@ class ProviderScheduleService
                 'weekday' => (int) $data['weekday'],
                 'start_time' => $data['start_time'],
                 'end_time' => $data['end_time'],
-                'slot_minutes' => (int) $data['slot_minutes'],
-                'valid_from' => $data['valid_from'],
-                'valid_to' => $data['valid_to'] ?? null,
-                'is_active' => true,
-            ];
+                'slot_minutes' => (int) ($data['slot_minutes'] ?? 30),
+                'valid_from' => $validFrom,
+                'valid_to' => $validTo,
+                'is_active' => $data['is_active'] ?? true,
+            ]);
 
-            DB::table('provider_schedule')->insert($record);
-
-            DB::table('audit_log')->insert([
-                'id' => (string) Str::uuid(),
-                'tenant_id' => $tenantId,
-                'scope' => 'tenant',
-                'user_id' => $actorUserId,
-                'entity_type' => 'provider_schedule',
-                'entity_id' => $id,
-                'action' => 'create',
-                'new_values' => json_encode($record),
-                'created_at' => now(),
+            $this->audit($tenantId, $actorUserId, 'create', $id, [
+                'provider_id' => $data['provider_id'],
+                'branch_id' => $data['branch_id'],
+                'weekday' => $data['weekday'],
+                'start_time' => $data['start_time'],
+                'end_time' => $data['end_time'],
             ]);
 
             return $id;
@@ -84,22 +76,72 @@ class ProviderScheduleService
     public function deactivate(string $tenantId, string $scheduleId, ?string $actorUserId): void
     {
         DB::transaction(function () use ($tenantId, $scheduleId, $actorUserId) {
-            DB::table('provider_schedule')
+            $schedule = DB::table('provider_schedule')
                 ->where('id', $scheduleId)
                 ->where('tenant_id', $tenantId)
-                ->update(['is_active' => false]);
+                ->lockForUpdate()
+                ->first();
 
-            DB::table('audit_log')->insert([
-                'id' => (string) Str::uuid(),
-                'tenant_id' => $tenantId,
-                'scope' => 'tenant',
-                'user_id' => $actorUserId,
-                'entity_type' => 'provider_schedule',
-                'entity_id' => $scheduleId,
-                'action' => 'deactivate',
-                'new_values' => json_encode(['is_active' => false]),
-                'created_at' => now(),
-            ]);
+            if (! $schedule || ! $schedule->is_active) {
+                throw ValidationException::withMessages(['schedule' => 'Schedule is already inactive or not found.']);
+            }
+
+            DB::table('provider_schedule')->where('id', $scheduleId)->update(['is_active' => false]);
+
+            $this->audit($tenantId, $actorUserId, 'deactivate', $scheduleId, ['is_active' => false]);
         });
+    }
+
+    private function assertNoOverlap(
+        string $tenantId,
+        string $providerId,
+        int $weekday,
+        string $startTime,
+        string $endTime,
+        ?string $validFrom,
+        ?string $validTo,
+        ?string $ignoreScheduleId = null
+    ): void {
+        $query = DB::table('provider_schedule')
+            ->where('tenant_id', $tenantId)
+            ->where('provider_id', $providerId)
+            ->where('weekday', $weekday)
+            ->where('is_active', true)
+            // تداخل الوقت: start_A < end_B AND end_A > start_B
+            ->where('start_time', '<', $endTime)
+            ->where('end_time', '>', $startTime);
+
+        if ($ignoreScheduleId) {
+            $query->where('id', '!=', $ignoreScheduleId);
+        }
+
+        // فحص تداخل تواريخ الصلاحية (valid_from / valid_to)
+        if ($validFrom) {
+            $query->where(fn ($q) => $q->whereNull('valid_to')->orWhere('valid_to', '>=', $validFrom));
+        }
+        if ($validTo) {
+            $query->where(fn ($q) => $q->whereNull('valid_from')->orWhere('valid_from', '<=', $validTo));
+        }
+
+        if ($query->exists()) {
+            throw ValidationException::withMessages([
+                'start_time' => 'Schedule overlaps with an existing active schedule for this provider on this weekday.',
+            ]);
+        }
+    }
+
+    private function audit(string $tenantId, ?string $userId, string $action, string $entityId, array $new): void
+    {
+        DB::table('audit_log')->insert([
+            'id' => (string) Str::uuid(),
+            'tenant_id' => $tenantId,
+            'scope' => 'tenant',
+            'user_id' => $userId,
+            'entity_type' => 'provider_schedule',
+            'entity_id' => $entityId,
+            'action' => $action,
+            'new_values' => json_encode($new),
+            'created_at' => now(),
+        ]);
     }
 }
