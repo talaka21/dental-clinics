@@ -180,3 +180,56 @@
 • 404 Not Found: السجل أو العيادة غير موجودة.
 • 409 Conflict: تحذير تشابه بيانات مريض عند التسجيل.
 • 422 Unprocessable Entity: خطأ في المدخلات أو تجاوز حدود الباقة أو تعارض زمني أو مخزون غير كافٍ.
+## 14. Dentist Clinical Records (`clinical.*`)
+
+### 14.1 Medical History, Allergies & Dental Chart
+- **`POST /clinic/patients/{patientId}/medical-history`** (`clinical.medical_history.manage`):
+  - **Body:** `{"condition_name": "Hypertension", "details": "Controlled", "status": "chronic", "diagnosed_at": "2020-01-01"}` ➔ `201 Created`
+- **`PATCH /clinic/patients/{patientId}/medical-history/{historyId}`**: تحديث سجل التاريخ الطبي (`200 OK`).
+- **`POST /clinic/patients/{patientId}/allergies`** (`clinical.allergy.manage`):
+  - **Body:** `{"allergen": "Penicillin", "reaction": "Rash", "severity": "severe"}` ➔ `201 Created`
+- **`PATCH /clinic/patients/{patientId}/allergies/{allergyId}/resolve`**: إغلاق الحساسية دون حذفها (`200 OK`).
+- **`POST /clinic/patients/{patientId}/dental-chart`** (`clinical.chart.manage`):
+  - **Body:** `{"tooth_number": "16", "surface": "occlusal", "condition_code": "caries", "diagnosis": "Deep caries", "status": "active"}` ➔ `201 Created`
+- **`GET /clinic/patients/{patientId}/clinical-history`** (`clinical.history.view`): عرض السجل السريري الشامل للمريض (`200 OK`).
+
+### 14.2 Procedure Catalog & Materials
+- **`GET /clinic/procedures`**: عرض دليل الإجراءات (`200 OK`).
+- **`POST /clinic/procedures`** (`procedure.catalog.manage`): إنشاء إجراء (`default_fee` للـ Admin فقط) (`201 Created`).
+  - **Body:** `{"code": "PROC-101", "name": "Composite Filling", "category": "Restorative", "default_duration_minutes": 45, "requires_lab": false}`
+- **`PATCH /clinic/procedures/{id}`**: تعديل أو تعطيل إجراء (`200 OK`).
+- **`POST /clinic/procedures/{procedureId}/materials`** (`procedure.material.manage`): ربط مادة من المخزون بالإجراء (`201 Created`).
+  - **Body:** `{"inventory_item_id": "uuid", "standard_quantity": 1.5, "is_optional": false}`
+
+### 14.3 Treatment Plans (`treatment_plan.*`)
+- **`POST /clinic/treatment-plans`**: إنشاء خطة علاجية بحالة `draft` (`201 Created`).
+  - **Body:** `{"patient_id": "uuid", "title": "Full Restorative Plan", "description": "...", "estimated_total": 150, "planned_start_date": "2026-12-15", "planned_end_date": "2026-12-30"}`
+- **`GET /clinic/treatment-plans/{id}`**: عرض الخطة ومراحلها وخطواتها وموافقاتها (`200 OK`).
+- **`POST /clinic/treatment-plans/{planId}/phases`**: إضافة مرحلة للخطة (`201 Created`).
+  - **Body:** `{"phase_number": 1, "title": "Phase 1", "estimated_cost": 150}`
+- **`POST /clinic/treatment-plans/{planId}/steps`**: إضافة خطوة علاجية لمرحلة (`201 Created`).
+  - **Body:** `{"phase_id": "uuid", "procedure_id": "uuid", "step_number": 1, "tooth_number": "16", "estimated_cost": 150}`
+- **`PATCH /clinic/treatment-plans/{planId}/status`**: تغيير حالة الخطة (`proposed`, `in_progress`, `completed`, `cancelled`) (`200 OK`).
+- **`POST /clinic/treatment-plans/{planId}/accept`**: قبول الخطة العلاجية (من `proposed` إلى `accepted`) مع تسجيل موافقة المريض تلقائياً (`200 OK`).
+  - **Body:** `{"method": "written", "document_id": null}`
+
+### 14.4 Clinical Notes, Performed Procedures, X-Rays & Voice Notes
+- **`POST /clinic/clinical-notes`** (`clinical.note.manage`): إنشاء ملاحظة سريرية `draft` (`201 Created`).
+  - **Body:** `{"patient_id": "uuid", "appointment_id": null, "note_type": "soap", "subjective": "...", "objective": "...", "assessment": "...", "plan": "..."}`
+- **`PATCH /clinic/clinical-notes/{id}`**: تعديل ملاحظة `draft` (`200 OK`).
+- **`POST /clinic/clinical-notes/{id}/sign`**: توقيع الملاحظة (`signed`) (`200 OK`).
+- **`POST /clinic/clinical-notes/{id}/amend`**: تعديل ملاحظة موقّعة مع حفظ النسخة السابقة (`amended`) (`200 OK`).
+- **`GET /clinic/clinical-notes/{id}/versions`**: عرض سجل إصدارات الملاحظة المعدّلة (`200 OK`).
+- **`POST /clinic/performed-procedures`** (`clinical.procedure.record`): تسجيل إجراء منفّذ (`201 Created`).
+  - **Body:** `{"patient_id": "uuid", "procedure_id": "uuid", "appointment_id": null, "treatment_plan_step_id": null, "clinical_note_id": null, "tooth_number": "16", "surfaces": "O", "fee_charged": 120, "fee_override_reason": null, "status": "completed"}`
+- **`POST /clinic/xrays`** (`clinical.xray.manage`): رفع صورة أشعة (`multipart/form-data`: `patient_id`, `xray_type`, `file`) (`201 Created`).
+- **`POST /clinic/xrays/{id}/reviews`**: إضافة مراجعة طبية لصورة أشعة (`201 Created`).
+  - **Body:** `{"review_notes": "Periapical radiolucency noted on #16"}`
+- **`POST /clinic/voice-notes`** (`clinical.voice_note.manage`): رفع ملاحظة صوتية (`multipart/form-data`: `patient_id`, `file`) (`201 Created`).
+- **`POST /clinic/voice-notes/{id}/confirm`**: تأكيد مراجعة الملاحظة الصوتية (`200 OK`).
+
+### 14.5 Dentist Lab Files & Issues
+- **`GET /clinic/lab-orders/{orderId}/files`** (`lab.file.view`): عرض ملفات طلب المخبر (`200 OK`).
+- **`POST /clinic/lab-orders/{orderId}/files`** (`lab.file.upload`): رفع نتيجة/ملف مخبر (`multipart/form-data`: `file_type` [lab_result|invoice|other], `file`) (`201 Created`).
+- **`POST /clinic/lab-orders/{orderId}/issues`** (`lab.issue.report`): الإبلاغ عن مشكلة في طلب مخبر (`201 Created`).
+  - **Body:** `{"issue_type": "shade_mismatch", "description": "Shade does not match A2"}`
