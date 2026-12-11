@@ -3,6 +3,7 @@
 use App\Http\Controllers\Clinic\AppointmentController;
 use App\Http\Controllers\Clinic\BranchController;
 use App\Http\Controllers\Clinic\DashboardController;
+use App\Http\Controllers\Clinic\InventoryController;
 use App\Http\Controllers\Clinic\PatientController;
 use App\Http\Controllers\Clinic\ProviderController;
 use App\Http\Controllers\Clinic\ProviderScheduleController;
@@ -13,7 +14,8 @@ use App\Http\Controllers\Tenant\AuthController as TenantAuthController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Clinic\PatientConsentDocumentController;
 use App\Http\Controllers\Clinic\InvoiceController;
-
+use App\Http\Controllers\Clinic\LabController;
+use App\Http\Controllers\Clinic\NotificationController;
 
 Route::prefix('platform')->group(function () {
     Route::post('login', [PlatformAuthController::class, 'login']);
@@ -99,4 +101,23 @@ Route::middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])->group(f
     Route::delete('/clinic/invoices/{id}/items/{itemId}', [InvoiceController::class, 'removeItem']);
     Route::patch('/clinic/invoices/{id}/issue', [InvoiceController::class, 'issue']);
     Route::post('/clinic/invoices/{id}/payments', [InvoiceController::class, 'recordPayment']);
+
+    // Inventory
+    Route::get('/clinic/inventory/items', [InventoryController::class, 'items']);
+    Route::post('/clinic/inventory/transactions', [InventoryController::class, 'recordTransaction']);
+    Route::post('/clinic/inventory/consumptions', [InventoryController::class, 'recordConsumption']);
+    Route::post('/clinic/inventory/shipments', [InventoryController::class, 'receiveShipment']);
+
+    // Dental Labs & Lab Orders
+    Route::get('/clinic/labs', [LabController::class, 'listLabs']);
+    Route::post('/clinic/labs', [LabController::class, 'storeLab']);
+    Route::put('/clinic/labs/{id}', [LabController::class, 'updateLab']);
+    Route::get('/clinic/lab-orders', [LabController::class, 'listOrders']);
+    Route::post('/clinic/lab-orders', [LabController::class, 'storeOrder']);
+    Route::patch('/clinic/lab-orders/{id}', [LabController::class, 'updateOrder']);
+    Route::patch('/clinic/lab-orders/{orderId}/issues/{issueId}/resolve', [LabController::class, 'resolveIssue']);
+
+    // Notifications
+    Route::get('/clinic/notifications', [NotificationController::class, 'index']);
+    Route::patch('/clinic/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
 });

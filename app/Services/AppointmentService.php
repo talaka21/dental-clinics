@@ -199,6 +199,31 @@ class AppointmentService
             ]);
 
             $this->recordStatusHistory($tenantId, $appointmentId, $current, $newStatus, $actorUserId);
+                        if ($newStatus === 'confirmed') {
+                $this->createSystemNotification(
+                    $tenantId,
+                    null,
+                    $appointment->patient_id,
+                    $appointmentId,
+                    'appointment_confirmed',
+                    'Appointment Confirmed',
+                    'Your dental appointment has been confirmed.'
+                );
+            } elseif ($newStatus === 'checked_in') {
+                $providerUserId = DB::table('provider')->where('id', $appointment->provider_id)->value('user_id');
+                if ($providerUserId) {
+                    $this->createSystemNotification(
+                        $tenantId,
+                        $providerUserId,
+                        $appointment->patient_id,
+                        $appointmentId,
+                        'patient_checked_in',
+                        'Patient Arrived',
+                        'Your patient has checked in at the front desk.'
+                    );
+                }
+            }
+
             $this->audit($tenantId, $actorUserId, 'status_change', $appointmentId, [
                 'from_status' => $current,
                 'to_status' => $newStatus,
@@ -311,5 +336,30 @@ class AppointmentService
             ]);
         });
     }
+        private function createSystemNotification(string $tenantId, ?string $recipientUserId, ?string $patientId, string $appointmentId, string $type, string $subject, string $body): void
+    {
+        $now = now();
+        DB::table('notification')->insert([
+            'id' => (string) Str::uuid(),
+            'tenant_id' => $tenantId,
+            'recipient_user_id' => $recipientUserId,
+            'patient_id' => $patientId,
+            'appointment_id' => $appointmentId,
+            'dedupe_key' => "{$type}:{$appointmentId}",
+            'channel' => 'in_app',
+            'notification_type' => $type,
+            'subject' => $subject,
+            'body' => $body,
+            'status' => 'sent', // D6: in_app notifications have status = sent
+            'scheduled_at' => $now,
+            'sent_at' => $now,
+            'read_at' => null,
+            'error_message' => null,
+            'created_at' => $now,
+            'recipient_key' => $recipientUserId ?? $patientId,
+            'retry_count' => 0,
+        ]);
+    }
+
 
 }
