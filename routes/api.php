@@ -11,6 +11,9 @@ use App\Http\Controllers\Platform\AuthController as PlatformAuthController;
 use App\Http\Controllers\Platform\TenantController;
 use App\Http\Controllers\Tenant\AuthController as TenantAuthController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Clinic\PatientConsentDocumentController;
+use App\Http\Controllers\Clinic\InvoiceController;
+
 
 Route::prefix('platform')->group(function () {
     Route::post('login', [PlatformAuthController::class, 'login']);
@@ -66,6 +69,8 @@ Route::middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])->group(f
     Route::post('/clinic/appointments', [AppointmentController::class, 'store']);
     Route::patch('/clinic/appointments/{id}/status', [AppointmentController::class, 'transition']);
     Route::get('/clinic/appointments/{id}/history', [AppointmentController::class, 'history']);
+    Route::patch('/clinic/appointments/{id}/reschedule', [AppointmentController::class, 'reschedule']);
+
 
     // Branches
     Route::get('/clinic/branches', [BranchController::class, 'index']);
@@ -73,4 +78,25 @@ Route::middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])->group(f
 
     // Staff & Roles
     Route::get('/clinic/roles', [StaffController::class, 'roles']);
+
+
+
+    // Patient Consents & Documents
+    Route::get('/clinic/patients/{patientId}/consents', [PatientConsentDocumentController::class, 'listConsents']);
+    Route::post('/clinic/patients/{patientId}/consents', [PatientConsentDocumentController::class, 'storeConsent']);
+    Route::patch('/clinic/patients/{patientId}/consents/{consentId}/revoke', [PatientConsentDocumentController::class, 'revokeConsent']);
+
+    Route::get('/clinic/patients/{patientId}/documents', [PatientConsentDocumentController::class, 'listDocuments']);
+    Route::post('/clinic/patients/{patientId}/documents', [PatientConsentDocumentController::class, 'uploadDocument']);
+    Route::get('/clinic/patients/{patientId}/documents/{documentId}/download', [PatientConsentDocumentController::class, 'downloadDocument']);
+
+    // Invoices & Payments
+    Route::get('/clinic/invoices', [InvoiceController::class, 'index']);
+    Route::post('/clinic/invoices', [InvoiceController::class, 'store']);
+    Route::get('/clinic/invoices/{id}', [InvoiceController::class, 'show']);
+    Route::get('/clinic/patients/{patientId}/unbilled-procedures', [InvoiceController::class, 'unbilledProcedures']);
+    Route::post('/clinic/invoices/{id}/items', [InvoiceController::class, 'addItem']);
+    Route::delete('/clinic/invoices/{id}/items/{itemId}', [InvoiceController::class, 'removeItem']);
+    Route::patch('/clinic/invoices/{id}/issue', [InvoiceController::class, 'issue']);
+    Route::post('/clinic/invoices/{id}/payments', [InvoiceController::class, 'recordPayment']);
 });

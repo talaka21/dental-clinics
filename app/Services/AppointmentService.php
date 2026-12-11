@@ -234,4 +234,82 @@ class AppointmentService
             'created_at' => now(),
         ]);
     }
+        public function reschedule(
+        string $tenantId,
+        string $appointmentId,
+        string $newStartsAt,
+        string $newEndsAt,
+        string $actorUserId
+    ): void {
+        DB::transaction(function () use ($tenantId, $appointmentId, $newStartsAt, $newEndsAt, $actorUserId) {
+            $appointment = DB::table('appointment')
+                ->where('id', $appointmentId)
+                ->where('tenant_id', $tenantId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $appointment) {
+                throw ValidationException::withMessages(['appointment' => 'Appointment not found.']);
+            }
+
+            if (! in_array($appointment->status, ['scheduled', 'confirmed'], true)) {
+                throw ValidationException::withMessages([
+                    'status' => "Cannot reschedule appointment in '{$appointment->status}' status.",
+                ]);
+            }
+
+            // فحص التوفر للوقت الجديد مع استثناء الموعد الحالي نفسه
+            $availability = $this->checkAvailability(
+                $tenantId,
+                $appointment->branch_id,
+                $appointment->provider_id,
+                $newStartsAt,
+                $newEndsAt,
+                $appointmentId
+            );
+
+            if (! $availability['available']) {
+                throw ValidationException::withMessages(['starts_at' => $availability['reason']]);
+            }
+
+            $oldStatus = $appointment->status;
+            $oldValues = [
+                'starts_at' => $appointment->starts_at,
+                'ends_at' => $appointment->ends_at,
+                'status' => $oldStatus,
+            ];
+
+            $newValues = [
+                'starts_at' => Carbon::parse($newStartsAt)->toDateTimeString(),
+                'ends_at' => Carbon::parse($newEndsAt)->toDateTimeString(),
+                'status' => 'scheduled',
+            ];
+
+            DB::table('appointment')->where('id', $appointmentId)->update([
+                'starts_at' => $newValues['starts_at'],
+                'ends_at' => $newValues['ends_at'],
+                'status' => 'scheduled',
+                'updated_at' => now(),
+            ]);
+
+            if ($oldStatus !== 'scheduled') {
+                $this->recordStatusHistory($tenantId, $appointmentId, $oldStatus, 'scheduled', $actorUserId);
+            }
+
+            DB::table('audit_log')->insert([
+                'id' => (string) Str::uuid(),
+                'tenant_id' => $tenantId,
+                'scope' => 'tenant',
+                'branch_id' => $appointment->branch_id,
+                'user_id' => $actorUserId,
+                'entity_type' => 'appointment',
+                'entity_id' => $appointmentId,
+                'action' => 'reschedule',
+                'old_values' => json_encode($oldValues),
+                'new_values' => json_encode($newValues),
+                'created_at' => now(),
+            ]);
+        });
+    }
+
 }

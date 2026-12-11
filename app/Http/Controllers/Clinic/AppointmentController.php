@@ -175,4 +175,21 @@ class AppointmentController extends Controller
 
         return response()->json(['data' => $history]);
     }
+        public function reschedule(Request $request, string $id, AccessService $access, AppointmentService $appointmentService): JsonResponse
+    {
+        $user = $request->user();
+        $tenantId = $request->attributes->get('tenant_id');
+
+        abort_unless($access->can($user->id, $tenantId, 'appointment.reschedule'), 403, 'Forbidden.');
+
+        $validated = $request->validate([
+            'starts_at' => ['required', 'date'],
+            'ends_at' => ['required', 'date', 'after:starts_at'],
+        ]);
+
+        $appointmentService->reschedule($tenantId, $id, $validated['starts_at'], $validated['ends_at'], $user->id);
+
+        return response()->json(['message' => 'Appointment rescheduled successfully.']);
+    }
+
 }
