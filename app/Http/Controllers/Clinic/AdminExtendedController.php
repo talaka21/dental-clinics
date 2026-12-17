@@ -24,10 +24,10 @@ class AdminExtendedController extends Controller
 
         $permissions = $role
             ? DB::table('role_permission')
-                ->join('permission', 'permission.id', '=', 'role_permission.permission_id')
-                ->where('role_permission.role_id', $role->id)
-                ->pluck('permission.code')
-                ->all()
+            ->join('permission', 'permission.id', '=', 'role_permission.permission_id')
+            ->where('role_permission.role_id', $role->id)
+            ->pluck('permission.code')
+            ->all()
             : [];
 
         $allowedBranchIds = $access->allowedBranchIds($user->id, $tenantId);
@@ -117,7 +117,7 @@ class AdminExtendedController extends Controller
         $tenantId = $request->attributes->get('tenant_id');
         abort_unless($access->can($user->id, $tenantId, 'role.manage'), 403, 'Forbidden.');
 
-        $perms = DB::table('permission')->where('scope', 'tenant')->orderBy('code')->get(['id', 'code', 'description']);
+        $perms = DB::table('permission')->orderBy('code')->get(['id', 'code', 'description']);
         return response()->json(['data' => $perms]);
     }
 
@@ -133,22 +133,27 @@ class AdminExtendedController extends Controller
             'permission_ids' => ['required', 'array', 'min:1'],
             'permission_ids.*' => ['uuid'],
         ]);
+        if (DB::table('role')->where('tenant_id', $tenantId)->where('name', $validated['name'])->exists()) {
+            return response()->json([
+                'message' => 'The given data was invalid.',
+                'errors' => ['name' => ['This role name already exists in this clinic.']],
+            ], 422);
+        }
 
         $roleId = (string) Str::uuid();
         DB::transaction(function () use ($tenantId, $user, $validated, $roleId) {
             DB::table('role')->insert([
                 'id' => $roleId,
                 'tenant_id' => $tenantId,
-                'scope' => 'tenant',
+                'role_scope' => 'tenant',
                 'name' => $validated['name'],
                 'description' => $validated['description'] ?? null,
-                'is_system' => false,
+                'is_system_role' => false,
                 'created_at' => now(),
             ]);
 
             foreach ($validated['permission_ids'] as $permId) {
                 DB::table('role_permission')->insert([
-                    'id' => (string) Str::uuid(),
                     'role_id' => $roleId,
                     'permission_id' => $permId,
                 ]);
@@ -197,7 +202,7 @@ class AdminExtendedController extends Controller
     {
         $user = $request->user();
         $tenantId = $request->attributes->get('tenant_id');
-        abort_unless($access->can($user->id, $tenantId, 'feature.manage'), 403, 'Forbidden.');
+        abort_unless($access->can($user->id, $tenantId, 'feature.activate'), 403, 'Forbidden.');
 
         $validated = $request->validate(['enabled' => ['required', 'boolean']]);
 
