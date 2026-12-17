@@ -16,6 +16,7 @@ use App\Http\Controllers\Clinic\ProviderController;
 use App\Http\Controllers\Clinic\ProviderScheduleController;
 use App\Http\Controllers\Clinic\StaffController;
 use App\Http\Controllers\Clinic\TreatmentPlanController;
+use App\Http\Controllers\Clinic\AdminExtendedController;
 use App\Http\Controllers\Platform\AuthController as PlatformAuthController;
 use App\Http\Controllers\Platform\TenantController;
 use App\Http\Controllers\Tenant\AuthController as TenantAuthController;
@@ -177,4 +178,17 @@ Route::middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])->group(f
     // Financial & Operational Reports
     Route::post('/clinic/reports/run', [FinanceController::class, 'runReport']);
     Route::get('/clinic/reports/history', [FinanceController::class, 'reportHistory']);
+
+        // Current User Context & Extended Admin APIs
+    Route::get('/clinic/me', [AdminExtendedController::class, 'me']);
+    Route::patch('/clinic/patients/{id}/unarchive', [AdminExtendedController::class, 'unarchivePatient']);
+    Route::patch('/clinic/branches/{id}', [AdminExtendedController::class, 'updateBranch']);
+    Route::patch('/clinic/branches/{id}/deactivate', [AdminExtendedController::class, 'deactivateBranch']);
+    Route::get('/clinic/permissions', [AdminExtendedController::class, 'listPermissions']);
+    Route::post('/clinic/roles', [AdminExtendedController::class, 'storeRole']);
+    Route::get('/clinic/settings', [AdminExtendedController::class, 'getSettings']);
+    Route::patch('/clinic/settings', [AdminExtendedController::class, 'updateSettings']);
+    Route::patch('/clinic/features/{featureId}/toggle', [AdminExtendedController::class, 'toggleFeature']);
+    Route::get('/clinic/audit-logs', [AdminExtendedController::class, 'auditLogs']);
+
 });

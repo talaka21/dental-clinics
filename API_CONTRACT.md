@@ -194,6 +194,8 @@
 - **`GET /clinic/patients/{patientId}/clinical-history`** (`clinical.history.view`): عرض السجل السريري الشامل للمريض (`200 OK`).
 
 ### 14.2 Procedure Catalog & Materials
+- **Admin Default Fee (`US-ADM-39`):** يمكن للأدمن تمرير `default_fee` (رقم `>= 0`) ضمن `POST /clinic/procedures` أو `PATCH /clinic/procedures/{id}`؛ بينما يُرفض الحقل للطبيب.
+
 - **`GET /clinic/procedures`**: عرض دليل الإجراءات (`200 OK`).
 - **`POST /clinic/procedures`** (`procedure.catalog.manage`): إنشاء إجراء (`default_fee` للـ Admin فقط) (`201 Created`).
   - **Body:** `{"code": "PROC-101", "name": "Composite Filling", "category": "Restorative", "default_duration_minutes": 45, "requires_lab": false}`
@@ -259,3 +261,14 @@
   - **Body:** `{"report_type": "financial_summary", "date_from": "2026-12-01", "date_to": "2026-12-17", "branch_id": null, "category": null}`
   - **Allowed `report_type`:** `financial_summary`, `expense_report`, `inventory_report`, `operational_summary`.
 - **`GET /clinic/reports/history`** (`report.clinic.generate`): عرض آخر 50 عملية تشغيل تقارير (`200 OK`).
+
+## 16. Current User Context & Extended Admin APIs
+- **`GET /clinic/me`**: يعيد بيانات المستخدم الحالي، `provider_id`، الدور `role`، مصفوفة الصلاحيات `permissions`، والفروع المسموحة `branches` (`200 OK`).
+- **`PATCH /clinic/patients/{id}/unarchive`** (`patient.archive`): استعادة مريض مؤرشف إلى `active` (`200 OK`).
+- **`PATCH /clinic/branches/{id}`** و **`PATCH /clinic/branches/{id}/deactivate`** (`branch.manage`): تعديل أو تعطيل فرع (`200 OK`).
+- **`GET /clinic/permissions`** و **`POST /clinic/roles`** (`role.manage`): عرض صلاحيات العيادة وإنشاء دور مخصص (`200` / `201`).
+- **`GET /clinic/settings`** و **`PATCH /clinic/settings`** (`tenant.settings.manage`): عرض وتحديث إعدادات العيادة ودوميناتها (`200 OK`).
+- **`PATCH /clinic/features/{featureId}/toggle`** (`feature.manage`): تفعيل أو تعطيل ميزة للعيادة (`200 OK`).
+- **`GET /clinic/audit-logs`** (`audit.view`): عرض آخر 100 سجل تدقيق للعيادة (`200 OK`).
+- **Admin Default Fee (`US-ADM-39`):** يمكن للأدمن تمرير وتعديل `default_fee` ضمن `POST /clinic/procedures` و `PATCH /clinic/procedures/{id}`.
+- **Validation & Lists:** جميع قوائم `GET` تعيد `{"data": [...]}` مباشرة بدون Pagination، وأخطاء `422` تعيد `{"message": "...", "errors": {"field": ["..."]}}`.
