@@ -335,6 +335,9 @@ class ClinicalCareService
     private function storeClinicalFile(string $tenantId, string $patientId, string $folder, UploadedFile $file, string $actorUserId): string
     {
         $sizeBytes = $file->getSize();
+
+        // file_storage is a continuous feature: enforced live from file_object.size_bytes,
+        // never written to usage_record (US-SCH-05 Scenario 6, US-PO-03 Feature Catalog)
         $feature = DB::table('feature')->where('code', 'file_storage')->first();
         if ($feature) {
             $tf = DB::table('tenant_feature')
@@ -342,6 +345,7 @@ class ClinicalCareService
                 ->where('feature_id', $feature->id)
                 ->lockForUpdate()
                 ->first();
+
             if ($tf && $tf->limit_value !== null) {
                 $usedBytes = (int) DB::table('file_object')->where('tenant_id', $tenantId)->sum('size_bytes');
                 $limitBytes = (float) $tf->limit_value * 1024 * 1024;
@@ -350,10 +354,13 @@ class ClinicalCareService
                 }
             }
         }
+
         $fileId = (string) Str::uuid();
         $now = now();
         $storageKey = "tenants/{$tenantId}/patients/{$patientId}/{$folder}/{$fileId}_" . $file->getClientOriginalName();
+
         Storage::disk('local')->put($storageKey, file_get_contents($file->getRealPath()));
+
         DB::table('file_object')->insert([
             'id' => $fileId,
             'tenant_id' => $tenantId,
@@ -365,17 +372,7 @@ class ClinicalCareService
             'uploaded_by' => $actorUserId,
             'created_at' => $now,
         ]);
-        if ($feature) {
-            DB::table('usage_record')->insert([
-                'id' => (string) Str::uuid(),
-                'tenant_id' => $tenantId,
-                'feature_id' => $feature->id,
-                'period_start' => $now->copy()->startOfMonth()->toDateString(),
-                'period_end' => $now->copy()->endOfMonth()->toDateString(),
-                'quantity' => round($sizeBytes / (1024 * 1024), 4),
-                'created_at' => $now,
-            ]);
-        }
+
         return $fileId;
     }
     private function assertPatientInTenant(string $tenantId, string $patientId): void
