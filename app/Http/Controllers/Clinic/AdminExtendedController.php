@@ -117,7 +117,10 @@ class AdminExtendedController extends Controller
         $tenantId = $request->attributes->get('tenant_id');
         abort_unless($access->can($user->id, $tenantId, 'role.manage'), 403, 'Forbidden.');
 
-        $perms = DB::table('permission')->orderBy('code')->get(['id', 'code', 'description']);
+        $perms = DB::table('permission')
+            ->where('code', 'not like', 'platform.%')
+            ->orderBy('code')
+            ->get(['id', 'code', 'description']);
         return response()->json(['data' => $perms]);
     }
 
