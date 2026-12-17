@@ -140,18 +140,18 @@ class PatientDocumentService
             ]);
 
             // UC110: تسجيل استخدام ميزة التخزين في usage_record
-            $feature = DB::table('feature')->where('code', 'file_storage')->first();
-            if ($feature) {
-                DB::table('usage_record')->insert([
-                    'id' => (string) Str::uuid(),
-                    'tenant_id' => $tenantId,
-                    'feature_id' => $feature->id,
-                    'period_start' => $now->copy()->startOfMonth()->toDateString(),
-                    'period_end' => $now->copy()->endOfMonth()->toDateString(),
-                    'quantity' => round($sizeBytes / (1024 * 1024), 4), // بالميغابايت
-                    'created_at' => $now,
-                ]);
-            }
+            // $feature = DB::table('feature')->where('code', 'file_storage')->first();
+            // if ($feature) {
+            //     DB::table('usage_record')->insert([
+            //         'id' => (string) Str::uuid(),
+            //         'tenant_id' => $tenantId,
+            //         'feature_id' => $feature->id,
+            //         'period_start' => $now->copy()->startOfMonth()->toDateString(),
+            //         'period_end' => $now->copy()->endOfMonth()->toDateString(),
+            //         'quantity' => round($sizeBytes / (1024 * 1024), 4), // بالميغابايت
+            //         'created_at' => $now,
+            //     ]);
+            // }
 
             $this->audit($tenantId, $actorUserId, 'patient_document', $docId, 'upload', [
                 'patient_id' => $patientId,
