@@ -35,7 +35,7 @@ class ProviderService
             DB::table('provider')->insert([
                 'id' => $id,
                 'tenant_id' => $tenantId,
-                'user_id' => $data['user_id'] ?: null,
+                'user_id' => $data['user_id'] ?? null,
                 'provider_type' => $data['provider_type'],
                 'specialty' => $data['specialty'] ?? null,
                 'license_number' => $data['license_number'] ?? null,
