@@ -233,3 +233,29 @@
 - **`POST /clinic/lab-orders/{orderId}/files`** (`lab.file.upload`): رفع نتيجة/ملف مخبر (`multipart/form-data`: `file_type` [lab_result|invoice|other], `file`) (`201 Created`).
 - **`POST /clinic/lab-orders/{orderId}/issues`** (`lab.issue.report`): الإبلاغ عن مشكلة في طلب مخبر (`201 Created`).
   - **Body:** `{"issue_type": "shade_mismatch", "description": "Shade does not match A2"}`
+## 15. Financial Manager (`invoice.*`, `expense.*`, `inventory.*`, `feature.view`, `subscription.*`, `report.*`)
+
+### 15.1 Invoice Cancellation, Credit Notes, Patient Financial History & Expenses
+- **`PATCH /clinic/invoices/{id}/cancel`** (`invoice.cancel`): إلغاء فاتورة `draft` أو `issued` بشرط `amount_paid = 0` (`200 OK`).
+- **`POST /clinic/invoices/{id}/credit-notes`** (`invoice.credit_note.issue`): إصدار إشعار دائن على فاتورة فيها مدفوعات (`201 Created`).
+  - **Body:** `{"amount": 10, "reason": "Discount adjustment after payment"}`
+- **`GET /clinic/patients/{patientId}/financial-history`** (`financial.history.view`): عرض الفواتير مع `balance` والمدفوعات وإشعارات الدائن (`200 OK`).
+- **`POST /clinic/expenses`** (`expense.manage`): تسجيل مصروف للعيادة مع إيصال اختياري `multipart/form-data` (`201 Created`).
+  - **Fields:** `branch_id` (nullable uuid), `supplier_id` (nullable uuid), `category`, `description`, `amount`, `expense_date`, `payment_method`, `receipt_file` (optional: pdf, jpg, jpeg, png, webp — max 10MB).
+
+### 15.2 Suppliers & Admin Inventory Management
+- **`GET /clinic/suppliers`** / **`POST /clinic/suppliers`** / **`PATCH /clinic/suppliers/{id}`** (`inventory.supplier.manage`).
+- **`POST /clinic/inventory/items`** / **`PATCH /clinic/inventory/items/{id}`** (`inventory.item.manage`).
+- **`PATCH /clinic/inventory/lots/{id}`** (`inventory.lot.manage`): تحديث `status` (`available`, `quarantined`, `expired`, `depleted`) و `expiry_date`.
+- **`POST /clinic/inventory/admin-transactions`** (`inventory.item.manage`): جميع حركات المخزون بما فيها `adjustment`, `transfer`, `expiry` (تتطلب `direction` و `reason` للـ `adjustment`/`transfer`).
+
+### 15.3 Feature Bank, Platform Subscription & Stripe Checkout
+- **`GET /clinic/features`** (`feature.view`): عرض ميزات العيادة مع `derived_state` و `limit_value` و `current_usage` (`200 OK`).
+- **`GET /clinic/subscription`** (`subscription.view`): عرض الاشتراك الحالي `current` وسجل الفترات `history` (`200 OK`).
+- **`POST /clinic/subscription/pay`** (`subscription.pay`): إنشاء رابط `Stripe checkout` مع `metadata.tenant_id` (`200 OK`).
+
+### 15.4 Financial & Operational Reports
+- **`POST /clinic/reports/run`**: تشغيل تقرير وتسجيله في `report_run` (`200 OK`).
+  - **Body:** `{"report_type": "financial_summary", "date_from": "2026-12-01", "date_to": "2026-12-17", "branch_id": null, "category": null}`
+  - **Allowed `report_type`:** `financial_summary`, `expense_report`, `inventory_report`, `operational_summary`.
+- **`GET /clinic/reports/history`** (`report.clinic.generate`): عرض آخر 50 عملية تشغيل تقارير (`200 OK`).
