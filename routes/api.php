@@ -33,9 +33,12 @@ Route::prefix('platform')->group(function () {
 
 Route::prefix('tenant')->middleware('resolve.tenant')->group(function () {
     Route::post('login', [TenantAuthController::class, 'login']);
+    Route::post('verify-otp', [TenantAuthController::class, 'verifyOtp'])->middleware('throttle:5,1');
 
     Route::middleware(['auth:sanctum', 'tenant.session'])->group(function () {
         Route::post('logout', [TenantAuthController::class, 'logout']);
+        Route::post('otp/setup', [TenantAuthController::class, 'otpSetup']);
+        Route::post('otp/confirm', [TenantAuthController::class, 'otpConfirm']);
     });
 });
 
