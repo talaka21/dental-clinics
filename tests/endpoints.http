@@ -1,0 +1,129 @@
+@base = http://clinic1.localhost:8000/api
+@base2 = http://clinic2.localhost:8000/api
+@adminEmail = admin@clinic1.test
+@dentistEmail = dentist1@clinic1.test
+# كلمات المرور لا تُكتب هنا. ضعيها في متغيرات البيئة واستخدميها من PowerShell فقط.
+
+### ===== AUTH: login (password step) =====
+# @name login
+POST {{base}}/tenant/login
+Content-Type: application/json
+Accept: application/json
+
+{ "email": "{{adminEmail}}", "password": "REPLACE_LOCALLY" }
+
+### (202 إذا كان TOTP مفعّلاً: خذي challenge_token من الرد)
+### ===== AUTH: verify TOTP (challenge_token + code) =====
+POST {{base}}/tenant/verify-otp
+Content-Type: application/json
+Accept: application/json
+
+{ "challenge_token": "PASTE_CHALLENGE_TOKEN", "code": "123456" }
+
+### ===== AUTH: TOTP setup (requires token) =====
+POST {{base}}/tenant/otp/setup
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### ===== AUTH: TOTP confirm (requires token) =====
+POST {{base}}/tenant/otp/confirm
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{ "code": "123456" }
+
+### ===== AUTH: logout =====
+POST {{base}}/tenant/logout
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### ===== CLINIC: me / features / dashboard =====
+GET {{base}}/clinic/me
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+GET {{base}}/clinic/features
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+GET {{base}}/clinic/dashboard/stats
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### ===== CLINIC: branches =====
+GET {{base}}/clinic/branches
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+POST {{base}}/clinic/branches
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{ "code": "BR-DOC-01", "name": "Doc Branch" }
+
+### ===== CLINIC: patients =====
+GET {{base}}/clinic/patients
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+POST {{base}}/clinic/patients
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept: application/json
+
+{ "first_name": "Doc", "last_name": "Patient", "phone": "0999000111", "date_of_birth": "1990-01-01" }
+
+### ===== CLINIC: appointments =====
+GET {{base}}/clinic/appointments
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+GET {{base}}/clinic/appointments/availability?provider_id=PROVIDER_ID&branch_id=BRANCH_ID&starts_at=2026-12-28%2009:00:00&ends_at=2026-12-28%2009:30:00
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### ===== CLINIC: Dentist clinical (use dentist token) =====
+POST {{base}}/clinic/clinical-notes
+Authorization: Bearer {{dentistToken}}
+Content-Type: application/json
+Accept: application/json
+
+{ "patient_id": "PATIENT_ID", "note_type": "soap", "subjective": "x" }
+
+###
+POST {{base}}/clinic/patients/PATIENT_ID/allergies
+Authorization: Bearer {{dentistToken}}
+Content-Type: application/json
+Accept: application/json
+
+{ "allergen": "Latex", "reaction": "rash", "severity": "mild" }
+
+### ===== CLINIC: uploads (multipart) =====
+POST {{base}}/clinic/patients/PATIENT_ID/documents
+Authorization: Bearer {{token}}
+Accept: application/json
+
+< ./sample.pdf
+
+###
+POST {{base}}/clinic/voice-notes
+Authorization: Bearer {{dentistToken}}
+Accept: application/json
+
+< ./sample.wav
+
+### ===== ISOLATION =====
+GET {{base2}}/clinic/branches
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+GET {{base}}/clinic/branches
+Accept: application/json
