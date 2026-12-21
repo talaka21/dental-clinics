@@ -10,9 +10,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    private const CHALLENGE_TTL_SECONDS = 120;
+
     public function login(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -29,7 +32,6 @@ class AuthController extends Controller
             return $generic();
         }
 
-        // Must be an active member of THIS tenant (US-ADM-01 Scenario 3)
         $membership = DB::table('tenant_user')
             ->where('tenant_id', $tenantId)
             ->where('user_id', $user->id)
@@ -42,10 +44,13 @@ class AuthController extends Controller
 
         // OTP gate (US-ADM-01 Scenario 2)
         if (($user->otp_enabled ?? false) && ! empty($user->otp_secret)) {
+            $challengeToken = $this->createChallenge($user->id, $tenantId);
+
             return response()->json([
                 'message' => 'OTP required.',
                 'otp_required' => true,
-                'challenge_user_id' => $user->id,
+                'challenge_token' => $challengeToken,
+                'expires_in' => self::CHALLENGE_TTL_SECONDS,
             ], 202);
         }
 
@@ -55,16 +60,37 @@ class AuthController extends Controller
     public function verifyOtp(Request $request, TotpService $totp): JsonResponse
     {
         $data = $request->validate([
-            'challenge_user_id' => ['required', 'uuid'],
+            'challenge_token' => ['required', 'string', 'size:64'],
             'code' => ['required', 'string', 'max:20'],
         ]);
 
         $tenantId = $request->attributes->get('tenant_id');
-        $totp->verifyLogin($data['challenge_user_id'], $data['code']);
+        $tokenHash = hash('sha256', $data['challenge_token']);
+
+        $challenge = DB::table('login_challenge')
+            ->where('token_hash', $tokenHash)
+            ->where('tenant_id', $tenantId)
+            ->first();
+
+        if (! $challenge || $challenge->used_at !== null || now()->greaterThan($challenge->expires_at)) {
+            throw ValidationException::withMessages(['challenge_token' => 'Invalid or expired login challenge.']);
+        }
+
+        // استهلاك التحدي بشكل ذري قبل التحقق من الكود
+        $consumed = DB::table('login_challenge')
+            ->where('id', $challenge->id)
+            ->whereNull('used_at')
+            ->update(['used_at' => now()]);
+
+        if ($consumed !== 1) {
+            throw ValidationException::withMessages(['challenge_token' => 'Invalid or expired login challenge.']);
+        }
+
+        $totp->verifyLogin($challenge->user_id, $data['code']);
 
         $membership = DB::table('tenant_user')
             ->where('tenant_id', $tenantId)
-            ->where('user_id', $data['challenge_user_id'])
+            ->where('user_id', $challenge->user_id)
             ->where('status', 'active')
             ->first();
 
@@ -72,7 +98,7 @@ class AuthController extends Controller
             return response()->json(['message' => 'Invalid credentials.'], 401);
         }
 
-        return $this->issueSession($request, $data['challenge_user_id'], $tenantId);
+        return $this->issueSession($request, $challenge->user_id, $tenantId);
     }
 
     public function otpSetup(Request $request, TotpService $totp): JsonResponse
@@ -111,6 +137,29 @@ class AuthController extends Controller
         $request->user()->currentAccessToken()->delete();
 
         return response()->json(['message' => 'Logged out.']);
+    }
+
+    private function createChallenge(string $userId, string $tenantId): string
+    {
+        DB::table('login_challenge')
+            ->where('user_id', $userId)
+            ->where('tenant_id', $tenantId)
+            ->whereNull('used_at')
+            ->update(['used_at' => now()]);
+
+        $token = bin2hex(random_bytes(32));
+
+        DB::table('login_challenge')->insert([
+            'id' => (string) Str::uuid(),
+            'user_id' => $userId,
+            'tenant_id' => $tenantId,
+            'token_hash' => hash('sha256', $token),
+            'expires_at' => now()->addSeconds(self::CHALLENGE_TTL_SECONDS),
+            'used_at' => null,
+            'created_at' => now(),
+        ]);
+
+        return $token;
     }
 
     private function issueSession(Request $request, string $userId, string $tenantId): JsonResponse
