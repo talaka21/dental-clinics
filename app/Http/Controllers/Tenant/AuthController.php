@@ -24,7 +24,7 @@ class AuthController extends Controller
         ]);
 
         $tenantId = $request->attributes->get('tenant_id');
-        $generic = fn () => response()->json(['message' => 'Invalid credentials.'], 401);
+        $generic = fn() => response()->json(['message' => 'Invalid credentials.'], 401);
 
         $user = DB::table('app_user')->where('email', $data['email'])->first();
 
@@ -190,5 +190,95 @@ class AuthController extends Controller
             'session_id' => $sessionId,
             'scope' => 'tenant',
         ]);
+    }
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $data = $request->validate(['email' => ['required', 'email']]);
+        $tenantId = $request->attributes->get('tenant_id');
+
+        $user = DB::table('app_user')->where('email', $data['email'])->first();
+        $isMember = $user && DB::table('tenant_user')
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $user->id)
+            ->where('status', 'active')
+            ->exists();
+
+        if ($user && $user->is_active && $isMember) {
+            DB::table('password_reset_token')
+                ->where('user_id', $user->id)
+                ->whereNull('used_at')
+                ->update(['used_at' => now()]);
+
+            $token = bin2hex(random_bytes(32));
+
+            DB::table('password_reset_token')->insert([
+                'id' => (string) Str::uuid(),
+                'user_id' => $user->id,
+                'token_hash' => hash('sha256', $token),
+                'expires_at' => now()->addMinutes(20),
+                'used_at' => null,
+                'created_at' => now(),
+            ]);
+
+            // DEV ONLY: تُحذف قبل النشر
+            if (app()->environment('local')) {
+                logger()->info('Password reset token issued (dev only)', ['user_id' => $user->id, 'token' => $token]);
+            }
+        }
+
+        return response()->json(['message' => 'If the account exists, a reset link has been sent.']);
+    }
+
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'token' => ['required', 'string', 'size:64'],
+            'password' => ['required', 'string', 'min:10', 'confirmed'],
+        ]);
+
+        $record = DB::table('password_reset_token')
+            ->where('token_hash', hash('sha256', $data['token']))
+            ->first();
+
+        if (! $record || $record->used_at !== null || now()->greaterThan($record->expires_at)) {
+            throw ValidationException::withMessages(['token' => 'Invalid or expired reset token.']);
+        }
+
+        $consumed = DB::table('password_reset_token')
+            ->where('id', $record->id)
+            ->whereNull('used_at')
+            ->update(['used_at' => now()]);
+
+        if ($consumed !== 1) {
+            throw ValidationException::withMessages(['token' => 'Invalid or expired reset token.']);
+        }
+
+        DB::table('app_user')->where('id', $record->user_id)->update([
+            'password_hash' => Hash::make($data['password']),
+            'updated_at' => now(),
+        ]);
+
+        DB::table('user_session')
+            ->where('user_id', $record->user_id)
+            ->whereNull('revoked_at')
+            ->update(['revoked_at' => now()]);
+
+        DB::table('personal_access_tokens')
+            ->where('tokenable_id', $record->user_id)
+            ->where('tokenable_type', AppUser::class)
+            ->delete();
+
+        DB::table('audit_log')->insert([
+            'id' => (string) Str::uuid(),
+            'tenant_id' => $request->attributes->get('tenant_id'),
+            'scope' => 'tenant',
+            'user_id' => $record->user_id,
+            'entity_type' => 'app_user',
+            'entity_id' => $record->user_id,
+            'action' => 'password_reset',
+            'created_at' => now(),
+        ]);
+
+        return response()->json(['message' => 'Password has been reset. Please sign in again.']);
     }
 }
