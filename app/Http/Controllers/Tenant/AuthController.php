@@ -220,10 +220,7 @@ class AuthController extends Controller
                 'created_at' => now(),
             ]);
 
-            // DEV ONLY: تُحذف قبل النشر
-            if (app()->environment('local')) {
-                logger()->info('Password reset token issued (dev only)', ['user_id' => $user->id, 'token' => $token]);
-            }
+
         }
 
         return response()->json(['message' => 'If the account exists, a reset link has been sent.']);
