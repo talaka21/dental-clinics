@@ -1,5 +1,5 @@
-@base = http://clinic1.localhost:8000/api
-@base2 = http://clinic2.localhost:8000/api
+@base = http://clinic1.localhost
+@base2 = http://clinic2.localhost
 @adminEmail = admin@clinic1.test
 @dentistEmail = dentist1@clinic1.test
 # كلمات المرور لا تُكتب هنا. ضعيها في متغيرات البيئة واستخدميها من PowerShell فقط.
@@ -11,6 +11,10 @@ Content-Type: application/json
 Accept: application/json
 
 { "email": "{{adminEmail}}", "password": "REPLACE_LOCALLY" }
+
+###
+
+@token = {{login.response.body.token}}
 
 ### (202 إذا كان TOTP مفعّلاً: خذي challenge_token من الرد)
 ### ===== AUTH: verify TOTP (challenge_token + code) =====
@@ -32,6 +36,25 @@ Content-Type: application/json
 Accept: application/json
 
 { "code": "123456" }
+
+### ===== AUTH: forgot & reset password =====
+POST {{base}}/tenant/password/forgot
+Content-Type: application/json
+Accept: application/json
+
+{ "email": "{{adminEmail}}" }
+
+###
+POST {{base}}/tenant/password/reset
+Content-Type: application/json
+Accept: application/json
+
+{
+  "email": "{{adminEmail}}",
+  "token": "PASTE_RESET_TOKEN",
+  "password": "REPLACE_LOCALLY",
+  "password_confirmation": "REPLACE_LOCALLY"
+}
 
 ### ===== AUTH: logout =====
 POST {{base}}/tenant/logout
@@ -118,6 +141,19 @@ Authorization: Bearer {{dentistToken}}
 Accept: application/json
 
 < ./sample.wav
+
+### ===== CLINIC: transcribe voice draft (multipart) =====
+POST {{base}}/clinic/voice-notes/transcribe
+Authorization: Bearer {{dentistToken}}
+Accept: application/json
+Content-Type: multipart/form-data; boundary=----Boundary
+
+------Boundary
+Content-Disposition: form-data; name="file"; filename="sample.wav"
+Content-Type: audio/wav
+
+< ./sample.wav
+------Boundary--
 
 ### ===== ISOLATION =====
 GET {{base2}}/clinic/branches

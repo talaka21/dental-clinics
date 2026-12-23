@@ -34,5 +34,10 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
+    'groq' => [
+        'key' => env('GROQ_API_KEY'),
+        'url' => env('GROQ_URL', 'https://api.groq.com/openai/v1'),
+        'model' => env('GROQ_STT_MODEL', 'whisper-large-v3-turbo'),
+    ],
 
 ];

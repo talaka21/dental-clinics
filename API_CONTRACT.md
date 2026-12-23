@@ -272,3 +272,8 @@
 - **`GET /clinic/audit-logs`** (`audit.view`): عرض آخر 100 سجل تدقيق للعيادة (`200 OK`).
 - **Admin Default Fee (`US-ADM-39`):** يمكن للأدمن تمرير وتعديل `default_fee` ضمن `POST /clinic/procedures` و `PATCH /clinic/procedures/{id}`.
 - **Validation & Lists:** جميع قوائم `GET` تعيد `{"data": [...]}` مباشرة بدون Pagination، وأخطاء `422` تعيد `{"message": "...", "errors": {"field": ["..."]}}`.
+### 14.6 Voice Note Draft Transcription (US-DEN-22 Scenario 3 Updated)
+- **`POST /clinic/voice-notes/transcribe`** (`clinical.voice_note.manage` + Active Dentist): تفريغ تسجيل صوتي إلى نص مسودة يراجعه الطبيب قبل الحفظ دون تخزين الملف أو النص في قاعدة البيانات (`200 OK`).
+  - **Request (`multipart/form-data`):** `file` (required, `mp3, wav, m4a, ogg, webm`, max 25MB).
+  - **Response (`200 OK`):** `{"data": {"text": "..."}}`
+  - **Errors:** `403 Forbidden` لغير الطبيب، `422 Unprocessable Content` عند إرسال نوع ملف غير صوتي.
