@@ -165,7 +165,10 @@ class FinancialManagementService
             ]);
 
             $this->audit($tenantId, $data['branch_id'], $actorUserId, 'inventory_transaction', $txId, 'create', [
-                'type' => $type, 'direction' => $direction, 'quantity' => $quantity, 'new_stock' => $newStock,
+                'type' => $type,
+                'direction' => $direction,
+                'quantity' => $quantity,
+                'new_stock' => $newStock,
             ]);
 
             return $txId;
@@ -181,7 +184,7 @@ class FinancialManagementService
         $rows = DB::table('feature')
             ->leftJoin('tenant_feature', function ($j) use ($tenantId) {
                 $j->on('tenant_feature.feature_id', '=', 'feature.id')
-                  ->where('tenant_feature.tenant_id', '=', $tenantId);
+                    ->where('tenant_feature.tenant_id', '=', $tenantId);
             })
             ->get([
                 'feature.id',
@@ -217,8 +220,8 @@ class FinancialManagementService
                 'name' => $f->name,
                 'limit_unit' => $f->limit_unit,
                 'derived_state' => $derivedState,
-                'limit_value' => $f->limit_value,
-                'current_usage' => $used,
+                'limit_value' => $f->limit_value !== null ? (float) $f->limit_value : null,
+                'current_usage' => (float) $used,
                 'valid_until' => $f->valid_until,
             ];
         })->all();
@@ -322,7 +325,7 @@ class FinancialManagementService
 
         $expenses = (float) DB::table('clinic_expense')
             ->where('tenant_id', $tenantId)
-            ->where(fn ($q) => $q->whereIn('branch_id', $branches)->orWhereNull('branch_id'))
+            ->where(fn($q) => $q->whereIn('branch_id', $branches)->orWhereNull('branch_id'))
             ->whereBetween('expense_date', [$from, $to])
             ->sum('amount');
 
@@ -343,7 +346,7 @@ class FinancialManagementService
     {
         $query = DB::table('clinic_expense')
             ->where('tenant_id', $tenantId)
-            ->where(fn ($q) => $q->whereIn('branch_id', $branches)->orWhereNull('branch_id'))
+            ->where(fn($q) => $q->whereIn('branch_id', $branches)->orWhereNull('branch_id'))
             ->whereBetween('expense_date', [$from, $to]);
 
         if ($category) {
@@ -365,7 +368,7 @@ class FinancialManagementService
     private function buildInventoryReport(string $tenantId): array
     {
         $items = DB::table('inventory_item')->where('tenant_id', $tenantId)->where('is_active', true)->get();
-        $lowStock = $items->filter(fn ($i) => (float) $i->current_stock <= (float) $i->reorder_point)->values();
+        $lowStock = $items->filter(fn($i) => (float) $i->current_stock <= (float) $i->reorder_point)->values();
         $expiringLots = DB::table('inventory_lot')
             ->where('tenant_id', $tenantId)
             ->where('status', 'active')
