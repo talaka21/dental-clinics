@@ -279,4 +279,49 @@ class AuthController extends Controller
 
         return response()->json(['message' => 'Password has been reset. Please sign in again.']);
     }
+    public function changePassword(Request $request): JsonResponse
+{
+    $data = $request->validate([
+        'current_password' => ['required', 'string'],
+        'password' => ['required', 'string', 'min:10', 'confirmed', 'different:current_password'],
+    ]);
+
+    $user = $request->user();
+    $dbUser = DB::table('app_user')->where('id', $user->id)->first();
+
+    if (! $dbUser || ! Hash::check($data['current_password'], $dbUser->password_hash)) {
+        throw ValidationException::withMessages(['current_password' => 'Current password is incorrect.']);
+    }
+
+    DB::table('app_user')->where('id', $user->id)->update([
+        'password_hash' => Hash::make($data['password']),
+        'updated_at' => now(),
+    ]);
+
+    // إلغاء كل الجلسات والتوكنات ما عدا الحالية
+    DB::table('user_session')
+        ->where('user_id', $user->id)
+        ->whereNull('revoked_at')
+        ->update(['revoked_at' => now()]);
+
+    $currentTokenId = $user->currentAccessToken()?->id;
+    DB::table('personal_access_tokens')
+        ->where('tokenable_id', $user->id)
+        ->where('tokenable_type', AppUser::class)
+        ->when($currentTokenId, fn ($q) => $q->where('id', '!=', $currentTokenId))
+        ->delete();
+
+    DB::table('audit_log')->insert([
+        'id' => (string) Str::uuid(),
+        'tenant_id' => $request->attributes->get('tenant_id'),
+        'scope' => 'tenant',
+        'user_id' => $user->id,
+        'entity_type' => 'app_user',
+        'entity_id' => $user->id,
+        'action' => 'password_change',
+        'created_at' => now(),
+    ]);
+
+    return response()->json(['message' => 'Password changed.']);
+}
 }

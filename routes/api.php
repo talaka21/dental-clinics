@@ -38,6 +38,7 @@ Route::prefix('tenant')->middleware('resolve.tenant')->group(function () {
     Route::post('verify-otp', [TenantAuthController::class, 'verifyOtp'])->middleware('throttle:5,1');
     Route::middleware(['auth:sanctum', 'tenant.session'])->group(function () {
         Route::post('logout', [TenantAuthController::class, 'logout']);
+        Route::post('change-password', [TenantAuthController::class, 'changePassword']);
         Route::post('otp/setup', [TenantAuthController::class, 'otpSetup']);
         Route::post('otp/confirm', [TenantAuthController::class, 'otpConfirm']);
     });
@@ -196,5 +197,4 @@ Route::middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])->group(f
     Route::get('/clinic/audit-logs', [AdminExtendedController::class, 'auditLogs']);
 
     Route::post('/clinic/voice-notes/transcribe', [ClinicalCareController::class, 'transcribeVoiceNote']);
-
 });
