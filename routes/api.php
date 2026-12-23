@@ -33,8 +33,9 @@ Route::prefix('platform')->group(function () {
 
 Route::prefix('tenant')->middleware('resolve.tenant')->group(function () {
     Route::post('login', [TenantAuthController::class, 'login']);
+    Route::post('password/forgot', [TenantAuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
+    Route::post('password/reset', [TenantAuthController::class, 'resetPassword'])->middleware('throttle:5,1');
     Route::post('verify-otp', [TenantAuthController::class, 'verifyOtp'])->middleware('throttle:5,1');
-
     Route::middleware(['auth:sanctum', 'tenant.session'])->group(function () {
         Route::post('logout', [TenantAuthController::class, 'logout']);
         Route::post('otp/setup', [TenantAuthController::class, 'otpSetup']);
@@ -182,7 +183,7 @@ Route::middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])->group(f
     Route::post('/clinic/reports/run', [FinanceController::class, 'runReport']);
     Route::get('/clinic/reports/history', [FinanceController::class, 'reportHistory']);
 
-        // Current User Context & Extended Admin APIs
+    // Current User Context & Extended Admin APIs
     Route::get('/clinic/me', [AdminExtendedController::class, 'me']);
     Route::patch('/clinic/patients/{id}/unarchive', [AdminExtendedController::class, 'unarchivePatient']);
     Route::patch('/clinic/branches/{id}', [AdminExtendedController::class, 'updateBranch']);
@@ -193,5 +194,7 @@ Route::middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])->group(f
     Route::patch('/clinic/settings', [AdminExtendedController::class, 'updateSettings']);
     Route::patch('/clinic/features/{featureId}/toggle', [AdminExtendedController::class, 'toggleFeature']);
     Route::get('/clinic/audit-logs', [AdminExtendedController::class, 'auditLogs']);
+
+    Route::post('/clinic/voice-notes/transcribe', [ClinicalCareController::class, 'transcribeVoiceNote']);
 
 });

@@ -219,6 +219,7 @@ class AuthController extends Controller
                 'used_at' => null,
                 'created_at' => now(),
             ]);
+                        \Illuminate\Support\Facades\Mail::to($user->email)->queue(new \App\Mail\PasswordResetMail($token));
 
 
         }
