@@ -77,13 +77,23 @@ class SendAppointmentRemindersCommand extends Command
                 $created++;
             }
 
-            // 2. Automated Email Reminder
+            // 2. Automated Email Reminder (Rich Arabic RTL HTML matching WhatsApp template)
             if (! empty($appt->patient_email)) {
                 $emailKey = "appointment_reminder:email:{$appt->id}";
                 if (! $this->alreadySent($appt->tenant_id, $emailKey)) {
                     try {
-                        Mail::raw(str_replace(['*', '_'], '', $text), function ($m) use ($appt) {
-                            $m->to($appt->patient_email)->subject("تذكير بموعدكم في {$appt->clinic_name}");
+                        $htmlBody = $this->buildEmailHtml(
+                            $patientName,
+                            $appt->clinic_name,
+                            $appt->branch_name,
+                            $doctorName,
+                            $dateStr,
+                            $timeStr,
+                            $appt->clinic_phone,
+                            $actionUrl
+                        );
+                        Mail::html($htmlBody, function ($m) use ($appt) {
+                            $m->to($appt->patient_email)->subject("🦷 تذكير بموعدكم الطبي في {$appt->clinic_name}");
                         });
                         usleep(700000);
                         $this->logNotification($appt->tenant_id, $appt->patient_id, $appt->id, $emailKey, 'email', $text, 'sent', null, $now);
@@ -123,6 +133,57 @@ class SendAppointmentRemindersCommand extends Command
 
         $this->info("Created {$created} reminder notification(s).");
         return self::SUCCESS;
+    }
+
+    private function buildEmailHtml(
+        string $patientName,
+        string $clinicName,
+        string $branchName,
+        string $doctorName,
+        string $dateStr,
+        string $timeStr,
+        ?string $clinicPhone,
+        string $actionUrl
+    ): string {
+        $pName = e($patientName);
+        $cName = e($clinicName);
+        $bName = e($branchName);
+        $dName = e($doctorName);
+        $url   = e($actionUrl);
+        $phoneRow = ! empty($clinicPhone)
+            ? '<tr><td style="padding:8px 0;color:#64748b;">📞 للاستفسار:</td><td style="padding:8px 0;font-weight:bold;color:#0f172a;" dir="ltr">' . e($clinicPhone) . '</td></tr>'
+            : '';
+
+        return <<<HTML
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"></head>
+<body style="margin:0;padding:24px;background:#f1f5f9;font-family:Tahoma,Arial,sans-serif;direction:rtl;">
+  <div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 24px rgba(15,23,42,0.08);border-top:6px solid #0284c7;">
+    <div style="padding:24px 24px 12px;text-align:center;">
+      <div style="font-size:28px;margin-bottom:6px;">🦷</div>
+      <h2 style="margin:0;color:#0f172a;font-size:20px;">تذكير بموعدكم الطبي</h2>
+      <p style="margin:8px 0 0;color:#475569;font-size:15px;">مرحباً <strong>{$pName}</strong>، نذكّركم بموعدكم القادم في <strong>{$cName}</strong></p>
+    </div>
+    <div style="padding:12px 24px;">
+      <table style="width:100%;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 16px;font-size:15px;">
+        <tr><td style="padding:8px 0;color:#64748b;width:35%;">📍 الفرع:</td><td style="padding:8px 0;font-weight:bold;color:#0f172a;">{$bName}</td></tr>
+        <tr><td style="padding:8px 0;color:#64748b;">👨‍⚕️ الطبيب:</td><td style="padding:8px 0;font-weight:bold;color:#0f172a;">{$dName}</td></tr>
+        <tr><td style="padding:8px 0;color:#64748b;">📅 التاريخ:</td><td style="padding:8px 0;font-weight:bold;color:#0f172a;">{$dateStr}</td></tr>
+        <tr><td style="padding:8px 0;color:#64748b;">⏰ الساعة:</td><td style="padding:8px 0;font-weight:bold;color:#0f172a;">{$timeStr}</td></tr>
+        {$phoneRow}
+      </table>
+    </div>
+    <div style="padding:16px 24px 24px;text-align:center;">
+      <a href="{$url}" style="display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;padding:14px 28px;border-radius:10px;font-size:16px;font-weight:bold;">
+        ✅ تأكيد الحضور أو إلغاء الموعد
+      </a>
+      <p style="margin:18px 0 0;color:#64748b;font-size:13px;font-style:italic;">نتمنى لكم دوام الصحة والعافية ✨</p>
+    </div>
+  </div>
+</body>
+</html>
+HTML;
     }
 
     private function getOrCreateActionUrl(string $tenantId, string $appointmentId, string $baseUrl): string
