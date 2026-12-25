@@ -4,6 +4,8 @@
 @dentistEmail = dentist1@clinic1.test
 
 @adminToken = PASTE_ADMIN_TOKEN_LOCALLY
+@dentistToken = PASTE_DENTIST_TOKEN_LOCALLY
+@financeToken = PASTE_FINANCE_TOKEN_LOCALLY
 # كلمات المرور لا تُكتب هنا. ضعيها في متغيرات البيئة واستخدميها من PowerShell فقط.
 
 ### ===== AUTH: login (password step) =====
@@ -157,6 +159,19 @@ Content-Type: audio/wav
 < ./sample.wav
 ------Boundary--
 
+### ===== FINANCE: subscription & Stripe checkout (use financeToken) =====
+GET {{base}}/clinic/subscription
+Authorization: Bearer {{financeToken}}
+Accept: application/json
+
+###
+POST {{base}}/clinic/subscription/pay
+Authorization: Bearer {{financeToken}}
+Content-Type: application/json
+Accept: application/json
+
+{ "plan_code": "basic" }
+
 ### ===== ISOLATION =====
 GET {{base2}}/clinic/branches
 Authorization: Bearer {{token}}
@@ -165,6 +180,7 @@ Accept: application/json
 ###
 GET {{base}}/clinic/branches
 Accept: application/json
+
 ### ===== ADMIN: staff =====
 GET {{base}}/clinic/staff
 Authorization: Bearer {{adminToken}}
@@ -191,7 +207,7 @@ Accept: application/json
 
 { "provider_id": "PROVIDER_ID", "branch_id": "BRANCH_ID", "weekday": 1, "start_time": "09:00", "end_time": "13:00", "slot_minutes": 30, "valid_from": "2026-01-01" }
 
-### ===== ADMIN: appointments transition (expect 403 for checked_in -> completed) =====
+### ===== ADMIN: appointments transition (admin has override -> 200) =====
 PATCH {{base}}/clinic/appointments/APPOINTMENT_ID/status
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
