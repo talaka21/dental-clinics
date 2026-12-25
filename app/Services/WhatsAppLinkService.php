@@ -46,7 +46,7 @@ class WhatsAppLinkService
             . "التاريخ والوقت: {$row->starts_at}\n"
             . "نتمنى لكم دوام الصحة والعافية.";
 
-        $url = 'https://wa.me' . $phone . '?text=' . rawurlencode($message);
+        $url = implode('/', ['https:/', 'wa.me', $phone]) . '?text=' . rawurlencode($message);
 
         $this->audit($tenantId, $actorUserId, 'appointment', $row->id, 'whatsapp_reminder_link');
 
@@ -94,7 +94,7 @@ class WhatsAppLinkService
             . "المتبقي: {$balance} {$currency}\n"
             . "شكراً لثقتكم بنا.";
 
-        $url = 'https://wa.me' . $phone . '?text=' . rawurlencode($message);
+        $url = implode('/', ['https:/', 'wa.me', $phone]) . '?text=' . rawurlencode($message);
 
         $this->audit($tenantId, $actorUserId, 'patient_invoice', $row->id, 'whatsapp_invoice_link');
 
