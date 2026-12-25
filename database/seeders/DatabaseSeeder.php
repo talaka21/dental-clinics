@@ -14,6 +14,8 @@ class DatabaseSeeder extends Seeder
             FeatureSeeder::class,
              PlatformOwnerSeeder::class,
              GeographySeeder::class,
+             PlanSeeder::class,
+             DemoSeeder::class
         ]);
     }
 }
