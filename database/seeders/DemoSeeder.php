@@ -43,7 +43,7 @@ class DemoSeeder extends Seeder
                 continue;
             }
 
-            $password = getenv('SEED_ADMIN_PASS');
+        $password = env('SEED_ADMIN_PASS') ?: getenv('SEED_ADMIN_PASS');
             if (! $password) {
                 throw new RuntimeException('Set SEED_ADMIN_PASS in .env before running DemoSeeder.');
             }
