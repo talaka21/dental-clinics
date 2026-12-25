@@ -6,7 +6,7 @@
 @adminToken = PASTE_ADMIN_TOKEN_LOCALLY
 @dentistToken = PASTE_DENTIST_TOKEN_LOCALLY
 @financeToken = PASTE_FINANCE_TOKEN_LOCALLY
-# ظƒظ„ظ…ط§طھ ط§ظ„ظ…ط±ظˆط± ظ„ط§ طھظڈظƒطھط¨ ظ‡ظ†ط§. ط¶ط¹ظٹظ‡ط§ ظپظٹ ظ…طھط؛ظٹط±ط§طھ ط§ظ„ط¨ظٹط¦ط© ظˆط§ط³طھط®ط¯ظ…ظٹظ‡ط§ ظ…ظ† PowerShell ظپظ‚ط·.
+# ط¸ئ’ط¸â€‍ط¸â€¦ط·آ§ط·ع¾ ط·آ§ط¸â€‍ط¸â€¦ط·آ±ط¸ث†ط·آ± ط¸â€‍ط·آ§ ط·ع¾ط¸عˆط¸ئ’ط·ع¾ط·آ¨ ط¸â€،ط¸â€ ط·آ§. ط·آ¶ط·آ¹ط¸ظ¹ط¸â€،ط·آ§ ط¸ظ¾ط¸ظ¹ ط¸â€¦ط·ع¾ط·ط›ط¸ظ¹ط·آ±ط·آ§ط·ع¾ ط·آ§ط¸â€‍ط·آ¨ط¸ظ¹ط·آ¦ط·آ© ط¸ث†ط·آ§ط·آ³ط·ع¾ط·آ®ط·آ¯ط¸â€¦ط¸ظ¹ط¸â€،ط·آ§ ط¸â€¦ط¸â€  PowerShell ط¸ظ¾ط¸â€ڑط·آ·.
 
 ### ===== AUTH: login (password step) =====
 # @name login
@@ -20,7 +20,7 @@ Accept: application/json
 
 @token = {{login.response.body.token}}
 
-### (202 ط¥ط°ط§ ظƒط§ظ† TOTP ظ…ظپط¹ظ‘ظ„ط§ظ‹: ط®ط°ظٹ challenge_token ظ…ظ† ط§ظ„ط±ط¯)
+### (202 ط·آ¥ط·آ°ط·آ§ ط¸ئ’ط·آ§ط¸â€  TOTP ط¸â€¦ط¸ظ¾ط·آ¹ط¸â€کط¸â€‍ط·آ§ط¸â€¹: ط·آ®ط·آ°ط¸ظ¹ challenge_token ط¸â€¦ط¸â€  ط·آ§ط¸â€‍ط·آ±ط·آ¯)
 ### ===== AUTH: verify TOTP (challenge_token + code) =====
 POST {{base}}/tenant/verify-otp
 Content-Type: application/json

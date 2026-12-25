@@ -7,14 +7,13 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Throwable;
 
 class SendAppointmentRemindersCommand extends Command
 {
     protected $signature = 'appointments:send-reminders';
-    protected $description = 'Send automated in-app, email, and WhatsApp (WAHA) reminders with confirm/cancel links';
+    protected $description = 'Send automated in-app, email, and WhatsApp (WAHA) reminders with one-time action page link';
 
     public function handle(): int
     {
@@ -40,6 +39,7 @@ class SendAppointmentRemindersCommand extends Command
                 'patient.email as patient_email',
                 'clinic_branch.name as branch_name',
                 'tenant.name as clinic_name',
+                'tenant.phone as clinic_phone',
                 'tenant.country_code',
                 'doc_user.first_name as doc_first',
                 'doc_user.last_name as doc_last',
@@ -48,6 +48,7 @@ class SendAppointmentRemindersCommand extends Command
         $created = 0;
         $wahaUrl = rtrim((string) env('WAHA_URL', 'http://localhost:3000'), '/');
         $wahaKey = (string) env('WAHA_API_KEY', '');
+        $baseUrl = rtrim((string) config('app.url'), '/');
 
         foreach ($appointments as $appt) {
             $patientName = trim($appt->patient_first . ' ' . $appt->patient_last);
@@ -56,12 +57,8 @@ class SendAppointmentRemindersCommand extends Command
             $dateStr = $dt->format('Y-m-d');
             $timeStr = $dt->format('h:i A');
 
-            $expires    = now()->addHours(24)->timestamp;
-            $baseUrl    = rtrim((string) config('app.url'), '/');
-            $confirmSig = hash_hmac('sha256', "confirm|{$appt->id}|{$expires}", (string) config('app.key'));
-            $cancelSig  = hash_hmac('sha256', "cancel|{$appt->id}|{$expires}", (string) config('app.key'));
-            $confirmUrl = "{$baseUrl}/appointments/{$appt->id}/confirm-link?expires={$expires}&sig={$confirmSig}";
-            $cancelUrl  = "{$baseUrl}/appointments/{$appt->id}/cancel-link?expires={$expires}&sig={$cancelSig}";
+            $actionUrl = $this->getOrCreateActionUrl($appt->tenant_id, $appt->id, $baseUrl);
+            $phoneLine = ! empty($appt->clinic_phone) ? "\n\u{1F4DE} *للاستفسار:* {$appt->clinic_phone}" : '';
 
             $text = "\u{1F9B7} *تذكير بموعدكم الطبي*\n\n"
                 . "مرحباً *{$patientName}*،\n"
@@ -69,9 +66,8 @@ class SendAppointmentRemindersCommand extends Command
                 . "\u{1F4CD} *الفرع:* {$appt->branch_name}\n"
                 . "\u{1F468}\u{200D}\u{2695}\u{FE0F} *الطبيب:* {$doctorName}\n"
                 . "\u{1F4C5} *التاريخ:* {$dateStr}\n"
-                . "\u{23F0} *الساعة:* {$timeStr}\n\n"
-                . "\u{2705} *لتأكيد الحضور:*\n{$confirmUrl}\n\n"
-                . "\u{274C} *لإلغاء الموعد:*\n{$cancelUrl}\n\n"
+                . "\u{23F0} *الساعة:* {$timeStr}{$phoneLine}\n\n"
+                . "\u{1F517} *لتأكيد الحضور أو إلغاء الموعد:*\n{$actionUrl}\n\n"
                 . "_نتمنى لكم دوام الصحة والعافية_ \u{2728}";
 
             // 1. In-App Notification
@@ -129,11 +125,29 @@ class SendAppointmentRemindersCommand extends Command
         return self::SUCCESS;
     }
 
+    private function getOrCreateActionUrl(string $tenantId, string $appointmentId, string $baseUrl): string
+    {
+        $rawToken = Str::random(40);
+        DB::table('appointment_action_tokens')->insert([
+            'id' => (string) Str::uuid(),
+            'tenant_id' => $tenantId,
+            'appointment_id' => $appointmentId,
+            'token_hash' => hash('sha256', $rawToken),
+            'expires_at' => now()->addHours(24),
+            'used_at' => null,
+            'chosen_action' => null,
+            'created_at' => now(),
+        ]);
+
+        return "{$baseUrl}/appointments/action/{$rawToken}";
+    }
+
     private function alreadySent(string $tenantId, string $dedupeKey): bool
     {
         return DB::table('notification')
             ->where('tenant_id', $tenantId)
             ->where('dedupe_key', $dedupeKey)
+            ->where('status', 'sent')
             ->exists();
     }
 
@@ -175,6 +189,9 @@ class SendAppointmentRemindersCommand extends Command
                 $digits = '963' . substr($digits, 1);
             } elseif (str_starts_with($digits, '9') && strlen($digits) === 9) {
                 $digits = '963' . $digits;
+            }
+            if (! preg_match('/^9639\d{8}$/', $digits)) {
+                return null;
             }
         } elseif (str_starts_with($digits, '0')) {
             $digits = ltrim($digits, '0');
