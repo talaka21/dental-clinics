@@ -4,6 +4,7 @@ namespace App\Filament\Platform\Resources;
 
 use App\Filament\Platform\Resources\TenantResource\Pages;
 use App\Models\Tenant;
+use App\Services\PlatformUserService;
 use App\Services\TenantFeatureService;
 use App\Services\TenantLifecycleService;
 use Filament\Forms;
@@ -15,7 +16,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Schema;
-
 use Illuminate\Validation\ValidationException;
 
 class TenantResource extends Resource
@@ -87,7 +87,6 @@ class TenantResource extends Resource
                             ->orderByDesc('received_at')
                             ->first(['event_type', 'status', 'received_at'])
                             : null;
-
 
                         $stats = [
                             'branches' => DB::table('clinic_branch')->where('tenant_id', $record->id)->where('is_active', true)->count(),
@@ -161,6 +160,50 @@ class TenantResource extends Resource
                             ->body($data['feature_code'] . ' → ' . ($limit ?? 'unlimited'))
                             ->success()
                             ->send();
+                    }),
+
+                Tables\Actions\Action::make('resetTotp')
+                    ->label('Reset user TOTP')
+                    ->icon('heroicon-o-key')
+                    ->color('warning')
+                    ->requiresConfirmation()
+                    ->modalDescription('This disables two-factor for the selected user and signs them out. They must set up TOTP again after signing in.')
+                    ->form([
+                        Forms\Components\Select::make('user_id')
+                            ->label('User')
+                            ->required()
+                            ->options(fn($record) => DB::table('tenant_user')
+                                ->join('app_user', 'app_user.id', '=', 'tenant_user.user_id')
+                                ->where('tenant_user.tenant_id', $record->id)
+                                ->where('app_user.otp_enabled', true)
+                                ->selectRaw("app_user.id, CONCAT(app_user.first_name, ' ', app_user.last_name, ' (', app_user.email, ')') as label")
+                                ->pluck('label', 'id')
+                                ->all()),
+                        Forms\Components\Textarea::make('reason')
+                            ->label('Reason (how identity was verified)')
+                            ->required()
+                            ->minLength(10)
+                            ->maxLength(500),
+                    ])
+                    ->action(function (array $data, $record) {
+                        try {
+                            app(PlatformUserService::class)->resetTotp(
+                                $record->id,
+                                $data['user_id'],
+                                $data['reason'],
+                                Auth::id(),
+                            );
+                        } catch (ValidationException $e) {
+                            Notification::make()
+                                ->title('Could not reset TOTP')
+                                ->body(collect($e->errors())->flatten()->implode(' '))
+                                ->danger()
+                                ->send();
+
+                            return;
+                        }
+
+                        Notification::make()->title('TOTP reset for user')->success()->send();
                     }),
 
                 Tables\Actions\ActionGroup::make([
@@ -279,6 +322,7 @@ class TenantResource extends Resource
             ])
             ->bulkActions([]);
     }
+
     private static function lifecycleAction(
         string $name,
         string $label,
@@ -320,6 +364,7 @@ class TenantResource extends Resource
             Notification::make()->title("{$label} done")->success()->send();
         });
     }
+
     public static function getPages(): array
     {
         return [
