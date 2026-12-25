@@ -6,7 +6,7 @@
 @adminToken = PASTE_ADMIN_TOKEN_LOCALLY
 @dentistToken = PASTE_DENTIST_TOKEN_LOCALLY
 @financeToken = PASTE_FINANCE_TOKEN_LOCALLY
-# كلمات المرور لا تُكتب هنا. ضعيها في متغيرات البيئة واستخدميها من PowerShell فقط.
+# ظƒظ„ظ…ط§طھ ط§ظ„ظ…ط±ظˆط± ظ„ط§ طھظڈظƒطھط¨ ظ‡ظ†ط§. ط¶ط¹ظٹظ‡ط§ ظپظٹ ظ…طھط؛ظٹط±ط§طھ ط§ظ„ط¨ظٹط¦ط© ظˆط§ط³طھط®ط¯ظ…ظٹظ‡ط§ ظ…ظ† PowerShell ظپظ‚ط·.
 
 ### ===== AUTH: login (password step) =====
 # @name login
@@ -20,7 +20,7 @@ Accept: application/json
 
 @token = {{login.response.body.token}}
 
-### (202 إذا كان TOTP مفعّلاً: خذي challenge_token من الرد)
+### (202 ط¥ط°ط§ ظƒط§ظ† TOTP ظ…ظپط¹ظ‘ظ„ط§ظ‹: ط®ط°ظٹ challenge_token ظ…ظ† ط§ظ„ط±ط¯)
 ### ===== AUTH: verify TOTP (challenge_token + code) =====
 POST {{base}}/tenant/verify-otp
 Content-Type: application/json
@@ -243,12 +243,9 @@ GET {{base}}/clinic/subscription
 Authorization: Bearer {{adminToken}}
 Accept: application/json
 
-### ===== WHATSAPP LINKS (Free wa.me deep links) =====
-GET {{base}}/clinic/appointments/APPOINTMENT_ID/whatsapp-reminder
 Authorization: Bearer {{token}}
 Accept: application/json
 
 ###
-GET {{base}}/clinic/invoices/INVOICE_ID/whatsapp-summary
 Authorization: Bearer {{financeToken}}
 Accept: application/json

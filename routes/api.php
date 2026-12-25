@@ -93,7 +93,6 @@ Route::middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])->group(f
     Route::get('/clinic/appointments/availability', [AppointmentController::class, 'checkAvailability']);
     Route::post('/clinic/appointments', [AppointmentController::class, 'store']);
     Route::patch('/clinic/appointments/{id}/status', [AppointmentController::class, 'transition']);
-    Route::get('/clinic/appointments/{id}/whatsapp-reminder', [AppointmentController::class, 'whatsappReminder']);
 
     Route::get('/clinic/appointments/{id}/history', [AppointmentController::class, 'history']);
     Route::patch('/clinic/appointments/{id}/reschedule', [AppointmentController::class, 'reschedule']);
@@ -103,7 +102,6 @@ Route::middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])->group(f
     Route::post('/clinic/invoices', [InvoiceController::class, 'store']);
     Route::get('/clinic/invoices/{id}', [InvoiceController::class, 'show']);
     Route::get('/clinic/patients/{patientId}/unbilled-procedures', [InvoiceController::class, 'unbilledProcedures']);
-    Route::get('/clinic/invoices/{id}/whatsapp-summary', [InvoiceController::class, 'whatsappSummary']);
 
     Route::post('/clinic/invoices/{id}/items', [InvoiceController::class, 'addItem']);
     Route::delete('/clinic/invoices/{id}/items/{itemId}', [InvoiceController::class, 'removeItem']);

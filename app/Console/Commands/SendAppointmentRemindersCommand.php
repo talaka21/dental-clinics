@@ -2,14 +2,19 @@
 
 namespace App\Console\Commands;
 
+use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use Throwable;
 
 class SendAppointmentRemindersCommand extends Command
 {
     protected $signature = 'appointments:send-reminders';
-    protected $description = 'Create reminder notifications for upcoming confirmed/scheduled appointments (US-SCH-04)';
+    protected $description = 'Send automated in-app, email, and WhatsApp (WAHA) reminders with confirm/cancel links';
 
     public function handle(): int
     {
@@ -17,48 +22,164 @@ class SendAppointmentRemindersCommand extends Command
         $windowEnd = $now->copy()->addHours(24);
 
         $appointments = DB::table('appointment')
-            ->whereIn('status', ['scheduled', 'confirmed'])
-            ->whereBetween('starts_at', [$now, $windowEnd])
-            ->get();
-
-        $created = 0;
-
-        foreach ($appointments as $appt) {
-            $dedupeKey = "appointment_reminder:{$appt->id}";
-            $exists = DB::table('notification')
-                ->where('tenant_id', $appt->tenant_id)
-                ->where('dedupe_key', $dedupeKey)
-                ->exists();
-
-            if ($exists) {
-                continue;
-            }
-
-            DB::table('notification')->insert([
-                'id' => (string) Str::uuid(),
-                'tenant_id' => $appt->tenant_id,
-                'recipient_user_id' => null,
-                'patient_id' => $appt->patient_id,
-                'appointment_id' => $appt->id,
-                'dedupe_key' => $dedupeKey,
-                'channel' => 'in_app',
-                'notification_type' => 'appointment_reminder',
-                'subject' => 'Upcoming Appointment Reminder',
-                'body' => "Reminder: You have an appointment scheduled at {$appt->starts_at}.",
-                'status' => 'sent',
-                'scheduled_at' => $now,
-                'sent_at' => $now,
-                'read_at' => null,
-                'error_message' => null,
-                'created_at' => $now,
-                'recipient_key' => $appt->patient_id,
-                'retry_count' => 0,
+            ->join('patient', 'patient.id', '=', 'appointment.patient_id')
+            ->join('clinic_branch', 'clinic_branch.id', '=', 'appointment.branch_id')
+            ->join('tenant', 'tenant.id', '=', 'appointment.tenant_id')
+            ->leftJoin('provider', 'provider.id', '=', 'appointment.provider_id')
+            ->leftJoin('app_user as doc_user', 'doc_user.id', '=', 'provider.user_id')
+            ->whereIn('appointment.status', ['scheduled', 'confirmed'])
+            ->whereBetween('appointment.starts_at', [$now, $windowEnd])
+            ->get([
+                'appointment.id',
+                'appointment.tenant_id',
+                'appointment.patient_id',
+                'appointment.starts_at',
+                'patient.first_name as patient_first',
+                'patient.last_name as patient_last',
+                'patient.phone as patient_phone',
+                'patient.email as patient_email',
+                'clinic_branch.name as branch_name',
+                'tenant.name as clinic_name',
+                'tenant.country_code',
+                'doc_user.first_name as doc_first',
+                'doc_user.last_name as doc_last',
             ]);
 
-            $created++;
+        $created = 0;
+        $wahaUrl = rtrim((string) env('WAHA_URL', 'http://localhost:3000'), '/');
+        $wahaKey = (string) env('WAHA_API_KEY', '');
+
+        foreach ($appointments as $appt) {
+            $patientName = trim($appt->patient_first . ' ' . $appt->patient_last);
+            $doctorName = trim(($appt->doc_first ?? '') . ' ' . ($appt->doc_last ?? '')) ?: 'الطبيب المختص';
+            $dt = Carbon::parse($appt->starts_at);
+            $dateStr = $dt->format('Y-m-d');
+            $timeStr = $dt->format('h:i A');
+
+            $expires    = now()->addHours(24)->timestamp;
+            $baseUrl    = rtrim((string) config('app.url'), '/');
+            $confirmSig = hash_hmac('sha256', "confirm|{$appt->id}|{$expires}", (string) config('app.key'));
+            $cancelSig  = hash_hmac('sha256', "cancel|{$appt->id}|{$expires}", (string) config('app.key'));
+            $confirmUrl = "{$baseUrl}/appointments/{$appt->id}/confirm-link?expires={$expires}&sig={$confirmSig}";
+            $cancelUrl  = "{$baseUrl}/appointments/{$appt->id}/cancel-link?expires={$expires}&sig={$cancelSig}";
+
+            $text = "\u{1F9B7} *تذكير بموعدكم الطبي*\n\n"
+                . "مرحباً *{$patientName}*،\n"
+                . "نذكّركم بموعدكم القادم في *{$appt->clinic_name}*:\n\n"
+                . "\u{1F4CD} *الفرع:* {$appt->branch_name}\n"
+                . "\u{1F468}\u{200D}\u{2695}\u{FE0F} *الطبيب:* {$doctorName}\n"
+                . "\u{1F4C5} *التاريخ:* {$dateStr}\n"
+                . "\u{23F0} *الساعة:* {$timeStr}\n\n"
+                . "\u{2705} *لتأكيد الحضور:*\n{$confirmUrl}\n\n"
+                . "\u{274C} *لإلغاء الموعد:*\n{$cancelUrl}\n\n"
+                . "_نتمنى لكم دوام الصحة والعافية_ \u{2728}";
+
+            // 1. In-App Notification
+            $inAppKey = "appointment_reminder:in_app:{$appt->id}";
+            if (! $this->alreadySent($appt->tenant_id, $inAppKey)) {
+                $this->logNotification($appt->tenant_id, $appt->patient_id, $appt->id, $inAppKey, 'in_app', $text, 'sent', null, $now);
+                $created++;
+            }
+
+            // 2. Automated Email Reminder
+            if (! empty($appt->patient_email)) {
+                $emailKey = "appointment_reminder:email:{$appt->id}";
+                if (! $this->alreadySent($appt->tenant_id, $emailKey)) {
+                    try {
+                        Mail::raw(str_replace(['*', '_'], '', $text), function ($m) use ($appt) {
+                            $m->to($appt->patient_email)->subject("تذكير بموعدكم في {$appt->clinic_name}");
+                        });
+                        usleep(700000);
+                        $this->logNotification($appt->tenant_id, $appt->patient_id, $appt->id, $emailKey, 'email', $text, 'sent', null, $now);
+                        $created++;
+                    } catch (Throwable $e) {
+                        $this->logNotification($appt->tenant_id, $appt->patient_id, $appt->id, $emailKey, 'email', $text, 'failed', substr($e->getMessage(), 0, 250), $now);
+                    }
+                }
+            }
+
+            // 3. Automated WhatsApp Reminder via Docker WAHA
+            $chatId = $this->toWhatsAppChatId($appt->patient_phone, $appt->country_code ?: 'SY');
+            if ($chatId && $wahaUrl !== '') {
+                $waKey = "appointment_reminder:whatsapp:{$appt->id}";
+                if (! $this->alreadySent($appt->tenant_id, $waKey)) {
+                    try {
+                        $resp = Http::timeout(8)
+                            ->withHeaders($wahaKey !== '' ? ['X-Api-Key' => $wahaKey] : [])
+                            ->post("{$wahaUrl}/api/sendText", [
+                                'session' => 'default',
+                                'chatId' => $chatId,
+                                'text' => $text,
+                            ]);
+
+                        if ($resp->successful()) {
+                            $this->logNotification($appt->tenant_id, $appt->patient_id, $appt->id, $waKey, 'whatsapp', $text, 'sent', null, $now);
+                            $created++;
+                        } else {
+                            $this->logNotification($appt->tenant_id, $appt->patient_id, $appt->id, $waKey, 'whatsapp', $text, 'failed', 'HTTP ' . $resp->status(), $now);
+                        }
+                    } catch (Throwable $e) {
+                        $this->logNotification($appt->tenant_id, $appt->patient_id, $appt->id, $waKey, 'whatsapp', $text, 'failed', substr($e->getMessage(), 0, 250), $now);
+                    }
+                }
+            }
         }
 
         $this->info("Created {$created} reminder notification(s).");
         return self::SUCCESS;
+    }
+
+    private function alreadySent(string $tenantId, string $dedupeKey): bool
+    {
+        return DB::table('notification')
+            ->where('tenant_id', $tenantId)
+            ->where('dedupe_key', $dedupeKey)
+            ->exists();
+    }
+
+    private function logNotification(string $tenantId, string $patientId, string $apptId, string $dedupeKey, string $channel, string $body, string $status, ?string $error, $now): void
+    {
+        DB::table('notification')->insert([
+            'id' => (string) Str::uuid(),
+            'tenant_id' => $tenantId,
+            'recipient_user_id' => null,
+            'patient_id' => $patientId,
+            'appointment_id' => $apptId,
+            'dedupe_key' => $dedupeKey,
+            'channel' => $channel,
+            'notification_type' => 'appointment_reminder',
+            'subject' => 'Upcoming Appointment Reminder',
+            'body' => $body,
+            'status' => $status,
+            'scheduled_at' => $now,
+            'sent_at' => $status === 'sent' ? $now : null,
+            'read_at' => null,
+            'error_message' => $error,
+            'created_at' => $now,
+            'recipient_key' => $patientId,
+            'retry_count' => 0,
+        ]);
+    }
+
+    private function toWhatsAppChatId(?string $rawPhone, string $countryCode): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $rawPhone);
+        if ($digits === '' || strlen($digits) < 7) {
+            return null;
+        }
+        if (str_starts_with($digits, '00')) {
+            $digits = substr($digits, 2);
+        }
+        if (strtoupper($countryCode) === 'SY') {
+            if (str_starts_with($digits, '09') && strlen($digits) === 10) {
+                $digits = '963' . substr($digits, 1);
+            } elseif (str_starts_with($digits, '9') && strlen($digits) === 9) {
+                $digits = '963' . $digits;
+            }
+        } elseif (str_starts_with($digits, '0')) {
+            $digits = ltrim($digits, '0');
+        }
+
+        return $digits . '@c.us';
     }
 }

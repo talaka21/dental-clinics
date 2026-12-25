@@ -11,8 +11,10 @@ services:
       DB_DATABASE: dental_clinics
       DB_USERNAME: dental
       DB_PASSWORD: dental_pass
+      WAHA_URL: http://waha:3000
     depends_on:
       - db
+      - waha
 
   db:
     image: mysql:8.0
@@ -26,5 +28,16 @@ services:
     volumes:
       - dbdata:/var/lib/mysql
 
+  waha:
+    image: devlikeapro/waha:latest
+    ports:
+      - "3000:3000"
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: WEBJS
+      WAHA_PRINT_QR: "true"
+    volumes:
+      - wahadata:/app/.sessions
+
 volumes:
   dbdata:
+  wahadata:
