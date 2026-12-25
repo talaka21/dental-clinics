@@ -200,3 +200,4 @@ Route::middleware(['resolve.tenant', 'auth:sanctum', 'tenant.session'])->group(f
 
     Route::post('/clinic/voice-notes/transcribe', [ClinicalCareController::class, 'transcribeVoiceNote']);
 });
+Route::post('/webhooks/stripe', [FinanceController::class, 'stripeWebhook']);

@@ -277,3 +277,14 @@
   - **Request (`multipart/form-data`):** `file` (required, `mp3, wav, m4a, ogg, webm`, max 25MB).
   - **Response (`200 OK`):** `{"data": {"text": "..."}}`
   - **Errors:** `403 Forbidden` لغير الطبيب، `422 Unprocessable Content` عند إرسال نوع ملف غير صوتي.
+  # DENTALOS — Clinic Admin & Tenant API Contract
+
+## 1. Base URLs & Multi-Tenancy
+- **Local Development:** `http://{clinic_slug}.localhost:8000/api` (مثال: `http://clinic1.localhost`)
+- **Production:** `https://{clinic_slug}about:sanitized`
+- **Tenant Resolution:** يحدد السيرفر العيادة (`tenant_id`) تلقائياً من الـ Subdomain عبر `ResolveTenant`. أي توكن صادر من `clinic1` يُرفض بـ `401 Unauthorized` إذا أُرسل إلى `clinic2`.
+- **Standard Headers (All Authenticated Requests):**
+  ```http
+  Accept: application/json
+  Content-Type: application/json
+  Authorization: Bearer {token}

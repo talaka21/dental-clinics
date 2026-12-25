@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\AccessService;
 use App\Services\BillingService;
 use App\Services\FinancialManagementService;
+use App\Services\StripeBillingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -269,15 +270,29 @@ class FinanceController extends Controller
         return response()->json(['data' => ['current' => $current, 'history' => $history]]);
     }
 
-    public function paySubscription(Request $request, AccessService $access, FinancialManagementService $fin): JsonResponse
+    public function paySubscription(Request $request, AccessService $access, StripeBillingService $stripeBilling): JsonResponse
     {
         $user = $request->user();
         $tenantId = $request->attributes->get('tenant_id');
         abort_unless($access->can($user->id, $tenantId, 'subscription.pay'), 403, 'Forbidden.');
 
-        $checkout = $fin->createStripeCheckoutSession($tenantId, $user->id);
+        $validated = $request->validate([
+            'plan_code' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        $checkout = $stripeBilling->createCheckoutSession($tenantId, $user->id, $validated['plan_code'] ?? null);
 
         return response()->json(['message' => 'Stripe checkout session created.', 'data' => $checkout]);
+    }
+
+    public function stripeWebhook(Request $request, StripeBillingService $stripeBilling): JsonResponse
+    {
+        $result = $stripeBilling->handleWebhook(
+            $request->getContent(),
+            $request->header('Stripe-Signature')
+        );
+
+        return response()->json($result);
     }
 
     public function runReport(Request $request, AccessService $access, FinancialManagementService $fin): JsonResponse

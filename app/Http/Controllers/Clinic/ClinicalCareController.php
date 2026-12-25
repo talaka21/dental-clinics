@@ -163,26 +163,26 @@ class ClinicalCareController extends Controller
 
         return response()->json(['message' => 'Voice note confirmed.']);
     }
-    public function transcribeVoiceNote(Request $request, TranscriptionService $transcriber): JsonResponse
+        public function transcribeVoiceNote(Request $request, AccessService $access, TranscriptionService $transcriber): JsonResponse
     {
+        $user = $request->user();
+        $tenantId = $request->attributes->get('tenant_id');
+
+        abort_unless($access->can($user->id, $tenantId, 'clinical.voice_note.manage'), 403, 'Forbidden.');
+
         $request->validate([
             'file' => ['required', 'file', 'mimes:mp3,wav,m4a,ogg,webm', 'max:25600'],
         ]);
 
-        $tenantId = $request->attributes->get('tenant_id');
-        $actorId = $request->user()->id;
-
-        // لازم يكون المستخدم دكتور نشط (نفس الشرط في باقي الوحدة السريرية)
-        app(\App\Services\ClinicalPatientService::class)->requireActiveDentist($tenantId, $actorId);
+        app(\App\Services\ClinicalPatientService::class)->requireActiveDentist($tenantId, $user->id);
 
         $text = $transcriber->transcribe($request->file('file'));
 
-        // تسجيل الحدث فقط، بدون نص التفريغ
         DB::table('audit_log')->insert([
             'id' => (string) Str::uuid(),
             'tenant_id' => $tenantId,
             'scope' => 'tenant',
-            'user_id' => $actorId,
+            'user_id' => $user->id,
             'entity_type' => 'voice_note',
             'entity_id' => null,
             'action' => 'transcribe_draft',
@@ -190,11 +190,11 @@ class ClinicalCareController extends Controller
             'created_at' => now(),
         ]);
 
-        // مسودة فقط: لا تُحفظ، والدكتور يراجعها قبل إنشاء أي ملاحظة
         return response()->json([
             'message' => 'Draft transcription. Review before saving.',
             'draft' => $text,
             'status' => 'draft',
         ]);
     }
+
 }
