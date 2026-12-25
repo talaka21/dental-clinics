@@ -211,4 +211,15 @@ class InvoiceController extends Controller
 
         return response()->json(['message' => 'Payment recorded successfully.', 'data' => ['id' => $paymentId]], 201);
     }
+        public function whatsappSummary(Request $request, string $id, AccessService $access, \App\Services\WhatsAppLinkService $whatsApp): JsonResponse
+    {
+        $user = $request->user();
+        $tenantId = $request->attributes->get('tenant_id');
+        abort_unless($access->can($user->id, $tenantId, 'invoice.view'), 403, 'Forbidden.');
+
+        $data = $whatsApp->invoiceSummary($tenantId, $id, $user->id);
+
+        return response()->json(['data' => $data]);
+    }
+
 }

@@ -208,5 +208,16 @@ class AppointmentController extends Controller
 
         return response()->json(['message' => 'Appointment rescheduled successfully.']);
     }
+        public function whatsappReminder(Request $request, string $id, AccessService $access, \App\Services\WhatsAppLinkService $whatsApp): JsonResponse
+    {
+        $user = $request->user();
+        $tenantId = $request->attributes->get('tenant_id');
+        abort_unless($access->can($user->id, $tenantId, 'appointment.view'), 403, 'Forbidden.');
+
+        $data = $whatsApp->appointmentReminder($tenantId, $id, $user->id);
+
+        return response()->json(['data' => $data]);
+    }
+
 
 }

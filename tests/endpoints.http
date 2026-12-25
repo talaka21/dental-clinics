@@ -242,3 +242,13 @@ Accept: application/json
 GET {{base}}/clinic/subscription
 Authorization: Bearer {{adminToken}}
 Accept: application/json
+
+### ===== WHATSAPP LINKS (Free wa.me deep links) =====
+GET {{base}}/clinic/appointments/APPOINTMENT_ID/whatsapp-reminder
+Authorization: Bearer {{token}}
+Accept: application/json
+
+###
+GET {{base}}/clinic/invoices/INVOICE_ID/whatsapp-summary
+Authorization: Bearer {{financeToken}}
+Accept: application/json

@@ -136,6 +136,8 @@ Use code with caution.
 	• Allowed Statuses: confirmed, checked_in, in_progress, completed, cancelled, no_show
 	• Body: {"status": "cancelled", "cancellation_reason": "Patient requested"} (سبب الإلغاء إلزامي عند cancelled).
 • GET /clinic/appointments/{id}/history: سجل تغييرات حالة الموعد (200 OK).
+- **`GET /clinic/appointments/{id}/whatsapp-reminder`** (`appointment.view`): توليد رابط واتساب مجاني (`https://wa.me...`) مع رسالة تذكير عربية جاهزة باسم المريض والطبيب والفرع وتوقيت الموعد (`200 OK`: `{"data": {"phone": "+9639...", "message": "...", "whatsapp_url": "https://wa.me..."}}`).
+
 
 10. Patient Invoices & Payments (invoice.*, payment.record)
 
@@ -150,6 +152,8 @@ Use code with caution.
 • PATCH /clinic/invoices/{id}/issue: إصدار الفاتورة وتحويلها إلى issued (200 OK).
 • POST /clinic/invoices/{id}/payments: تسجيل دفعة كاملة أو جزئية (201 Created | 422 عند الدفع الزائد).
 	• Body: {"amount": 40, "payment_method": "cash", "reference_number": "REC-001", "paid_at": "2026-12-11 17:30:00"}
+    - **`GET /clinic/invoices/{id}/whatsapp-summary`** (`invoice.view`): توليد رابط واتساب مجاني (`https://wa.me...`) مع ملخص عربي جاهز برقم الفاتورة والمبلغ الإجمالي والمدفوع والمتبقي (`200 OK`: `{"data": {"phone": "+9639...", "message": "...", "whatsapp_url": "https://wa.me..."}}`).
+
 
 11. Inventory (inventory.*)
 
