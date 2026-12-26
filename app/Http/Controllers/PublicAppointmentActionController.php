@@ -93,6 +93,8 @@ HTML;
 
     public function submit(Request $request, string $token): Response
     {
+        $request->validate(['note' => ['nullable', 'string', 'max:200']]);
+
         $action = (string) $request->input('action');
         if (! in_array($action, ['confirm', 'cancel'], true)) {
             return $this->renderResult('طلب غير صالح', 'يرجى اختيار إجراء صحيح.', '#dc2626');
@@ -115,6 +117,16 @@ HTML;
 
             if (Carbon::parse($tok->expires_at)->isPast()) {
                 return $this->renderResult('انتهت صلاحية الرابط', 'عذراً، انتهت صلاحية هذا الرابط. يرجى التواصل مع العيادة.', '#d97706', $clinicPhone);
+            }
+
+            // استهلاك التوكن بتحديث شرطي: إذا لم يتأثر صف واحد، فهناك طلب آخر سبقنا
+            $marked = DB::table('appointment_action_tokens')
+                ->where('id', $tok->id)
+                ->whereNull('used_at')
+                ->update(['used_at' => now(), 'chosen_action' => $action]);
+
+            if ($marked !== 1) {
+                return $this->renderResult('تم التنفيذ مسبقاً', 'تم استخدام هذا الرابط مسبقاً.', '#6b7280', $clinicPhone);
             }
 
             $appt = DB::table('appointment')->where('id', $tok->appointment_id)->lockForUpdate()->first();
@@ -147,11 +159,6 @@ HTML;
                 $this->logHistory($appt->tenant_id, $appt->id, $appt->status, 'cancelled', $reason);
                 $this->notifyClinicStaff($appt->tenant_id, $appt->patient_id, $appt->id, 'patient_cancelled', "قام المريض بإلغاء موعده عبر رابط التذكير. {$note}");
             }
-
-            DB::table('appointment_action_tokens')->where('id', $tok->id)->update([
-                'used_at' => now(),
-                'chosen_action' => $action,
-            ]);
 
             if ($action === 'confirm') {
                 return $this->renderResult('تم تأكيد موعدكم بنجاح', 'شكراً لكم! تم تثبيت حضوركم في جدول العيادة، بانتظاركم في الموعد المحدد.', '#16a34a', $clinicPhone);
@@ -187,45 +194,54 @@ HTML;
 
     private function logHistory(string $tenantId, string $apptId, string $from, string $to, string $note): void
     {
-        if (Schema::hasTable('appointment_status_history')) {
-            $row = [
-                'id' => (string) Str::uuid(),
-                'tenant_id' => $tenantId,
-                'appointment_id' => $apptId,
-                'from_status' => $from,
-                'to_status' => $to,
-                'changed_by' => DB::table('tenant_user')->where('tenant_id', $tenantId)->where('status', 'active')->value('user_id'),
-            ];
-            if (Schema::hasColumn('appointment_status_history', 'changed_at')) {
-                $row['changed_at'] = now();
-            } elseif (Schema::hasColumn('appointment_status_history', 'created_at')) {
-                $row['created_at'] = now();
-            }
-            if (Schema::hasColumn('appointment_status_history', 'notes')) {
-                $row['notes'] = $note;
-            } elseif (Schema::hasColumn('appointment_status_history', 'reason')) {
-                $row['reason'] = $note;
-            }
-            DB::table('appointment_status_history')->insert($row);
+        if (! Schema::hasTable('appointment_status_history')) {
+            return;
         }
+
+        $row = [
+            'id' => (string) Str::uuid(),
+            'tenant_id' => $tenantId,
+            'appointment_id' => $apptId,
+            'from_status' => $from,
+            'to_status' => $to,
+            'changed_by' => null, // التغيير من المريض، وليس من مستخدم في النظام
+        ];
+        if (Schema::hasColumn('appointment_status_history', 'changed_at')) {
+            $row['changed_at'] = now();
+        } elseif (Schema::hasColumn('appointment_status_history', 'created_at')) {
+            $row['created_at'] = now();
+        }
+        if (Schema::hasColumn('appointment_status_history', 'notes')) {
+            $row['notes'] = $note;
+        } elseif (Schema::hasColumn('appointment_status_history', 'reason')) {
+            $row['reason'] = $note;
+        }
+        DB::table('appointment_status_history')->insert($row);
     }
 
     private function notifyClinicStaff(string $tenantId, string $patientId, string $apptId, string $type, string $body): void
     {
-        $staffIds = DB::table('tenant_user')
-            ->where('tenant_id', $tenantId)
-            ->where('status', 'active')
-            ->pluck('user_id');
+        // السكرتيرة ومدير العيادة فقط
+        $staffIds = DB::table('tenant_user as tu')
+            ->join('user_role as ur', function ($j) use ($tenantId) {
+                $j->on('ur.user_id', '=', 'tu.user_id')->where('ur.tenant_id', '=', $tenantId);
+            })
+            ->join('role as r', 'r.id', '=', 'ur.role_id')
+            ->where('tu.tenant_id', $tenantId)
+            ->where('tu.status', 'active')
+            ->whereIn('r.name', ['Secretary', 'Admin'])
+            ->distinct()
+            ->pluck('tu.user_id');
 
         $now = now();
         foreach ($staffIds as $userId) {
-            DB::table('notification')->insert([
+            DB::table('notification')->insertOrIgnore([
                 'id' => (string) Str::uuid(),
                 'tenant_id' => $tenantId,
                 'recipient_user_id' => $userId,
                 'patient_id' => $patientId,
                 'appointment_id' => $apptId,
-                'dedupe_key' => "{$type}:{$apptId}:{$userId}:" . $now->timestamp,
+                'dedupe_key' => "{$type}:{$apptId}:{$userId}",
                 'channel' => 'in_app',
                 'notification_type' => $type,
                 'subject' => $type === 'patient_confirmed' ? 'Patient Confirmed Appointment' : 'Patient Cancelled Appointment',
