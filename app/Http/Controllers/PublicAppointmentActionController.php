@@ -8,7 +8,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
-
+use Illuminate\Support\Facades\Hash;
 class PublicAppointmentActionController extends Controller
 {
     public function show(string $token): Response
@@ -204,7 +204,7 @@ HTML;
             'appointment_id' => $apptId,
             'from_status' => $from,
             'to_status' => $to,
-            'changed_by' => null, // التغيير من المريض، وليس من مستخدم في النظام
+          'changed_by' => $this->systemUserId(), // التغيير من المريض، وليس من مستخدم في النظام
         ];
         if (Schema::hasColumn('appointment_status_history', 'changed_at')) {
             $row['changed_at'] = now();
@@ -218,6 +218,29 @@ HTML;
         }
         DB::table('appointment_status_history')->insert($row);
     }
+    private function systemUserId(): string
+{
+    $email = 'patient-actions@system.internal';
+
+    $id = DB::table('app_user')->where('email', $email)->value('id');
+    if ($id) {
+        return $id;
+    }
+
+    $id = (string) Str::uuid();
+    DB::table('app_user')->insert([
+        'id' => $id,
+        'email' => $email,
+        'password_hash' => Hash::make(Str::random(64)), // كلمة عشوائية، لا أحد يعرفها
+        'first_name' => 'Patient',
+        'last_name' => 'Action',
+        'is_active' => false, // لا يسجّل دخول أبداً
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    return $id;
+}
 
     private function notifyClinicStaff(string $tenantId, string $patientId, string $apptId, string $type, string $body): void
     {
